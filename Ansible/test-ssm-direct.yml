@@ -1,0 +1,47 @@
+---
+- name: Direct SSM Command Test
+  hosts: localhost
+  gather_facts: false
+  
+  tasks:
+    - name: Run hostname command via SSM on specific instances
+      shell: |
+        aws ssm send-command \
+          --instance-ids "{{ item }}" \
+          --document-name "AWS-RunShellScript" \
+          --parameters 'commands=["hostname","whoami","uptime"]' \
+          --profile Vindicia_RNDQA \
+          --region us-west-2 \
+          --output text \
+          --query 'Command.CommandId'
+      loop:
+        - i-0d69b87f88255111a
+        - i-0d9fe320cd5c14ebc
+        - i-064e6a505285310c9
+      register: command_ids
+      
+    - name: Wait for commands to complete
+      pause:
+        seconds: 5
+        
+    - name: Get command results
+      shell: |
+        aws ssm get-command-invocation \
+          --command-id "{{ item.stdout }}" \
+          --instance-id "{{ item.item }}" \
+          --profile Vindicia_RNDQA \
+          --region us-west-2 \
+          --query '[Status,StandardOutputContent]' \
+          --output text
+      loop: "{{ command_ids.results }}"
+      register: command_results
+      
+    - name: Display command results
+      debug:
+        msg: |
+          Instance: {{ item.item.item }}
+          Command ID: {{ item.item.stdout }}
+          Status: {{ item.stdout.split('\t')[0] }}
+          Output:
+          {{ item.stdout.split('\t')[1] | default('No output') | indent(4) }}
+      loop: "{{ command_results.results }}"

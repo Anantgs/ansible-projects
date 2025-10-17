@@ -1,0 +1,5 @@
+---
+aws_profile: default
+aws_region: us-east-1
+ssh_key: ~/.ssh/test-qa.pem
+connection_type: ssm  # New variable to control connection type

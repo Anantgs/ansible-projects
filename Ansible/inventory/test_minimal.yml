@@ -1,0 +1,8 @@
+---
+plugin: amazon.aws.aws_ec2
+
+# Use your AWS profile
+aws_profile: Vindicia_RNDQA
+
+regions:
+  - us-west-2

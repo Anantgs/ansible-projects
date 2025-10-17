@@ -1,0 +1,32 @@
+plugin: amazon.aws.aws_ec2
+aws_profile: {{ aws_profile }}
+regions: [{{ aws_region }}]
+
+filters:
+  instance-state-name: running
+  tag:application: monitoring
+
+keyed_groups:
+  - key: tags.Name | regex_replace('.*-(hot|cold|coordinator|logstash)-.*', '\\1')
+    prefix: es
+    separator: "_"
+
+hostnames: [tag:Name, instance-id]
+
+compose:
+  # SSM Connection settings
+  ansible_host: instance_id
+  ansible_connection: aws_ssm
+  ansible_aws_ssm_instance_id: instance_id
+  ansible_aws_ssm_region: "{{ aws_region }}"
+
+  # Connection defaults required by aws_ssm plugin
+  ansible_user: ssm-user
+  ansible_python_interpreter: auto_silent
+  ansible_remote_tmp: /tmp/.ansible-tmp
+
+  # Keep useful variables
+  instance_name: tags.Name | default('unnamed')
+  private_ip: private_ip_address
+  public_ip: public_ip_address
+  instance_id: instance_id

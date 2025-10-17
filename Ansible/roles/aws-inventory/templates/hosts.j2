@@ -1,0 +1,41 @@
+#jinja2: trim_blocks: True, lstrip_blocks: True
+
+[elasticsearch]
+{% for host in groups['all'] | default([]) %}
+{{ host }} ansible_host={{ hostvars[host]['ansible_aws_ssm_instance_id'] | default('') }} ansible_connection=aws_ssm
+{% endfor %}
+
+[es_master_nodes]
+{% for host in es_hosts if 'qa11-slm-es-hot-node' in host %}
+{{ host }} ansible_host={{ hostvars[host]['ansible_aws_ssm_instance_id'] | default('') }} ansible_connection=aws_ssm
+{% endfor %}
+
+[es_hot_nodes]
+{% for host in es_hosts if 'hot-node' in host %}
+{{ host }} ansible_host={{ hostvars[host]['ansible_aws_ssm_instance_id'] | default('') }} host_ip={{ hostvars[host]['ip'] | default('') }} ansible_connection=aws_ssm
+{% endfor %}
+          
+[es_cold_nodes]  
+{% for host in es_hosts if 'cold-node' in host %}
+{{ host }} ansible_host={{ hostvars[host]['ansible_aws_ssm_instance_id'] | default('') }} ansible_connection=aws_ssm
+{% endfor %}
+          
+[es_coordinator_nodes]
+{% for host in es_hosts if 'coordinator' in host %}
+{{ host }} ansible_host={{ hostvars[host]['ansible_aws_ssm_instance_id'] | default('') }} ansible_connection=aws_ssm
+{% endfor %}
+
+[logstash]
+{% for host in es_hosts if 'logstash' in host %}
+{{ host }} ansible_host={{ hostvars[host]['ansible_aws_ssm_instance_id'] | default('') }} ansible_connection=aws_ssm
+{% endfor %}
+
+# SSM Connection variables
+[all:vars]
+ansible_connection=aws_ssm
+ansible_aws_ssm_region={{ aws_region }}
+
+# Keep SSH settings as backup
+[elasticsearch:vars]
+ansible_ssh_private_key_file={{ ssh_key }}
+ansible_user=ec2-user

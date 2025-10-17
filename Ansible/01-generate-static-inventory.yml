@@ -1,0 +1,72 @@
+---
+- name: Generate Static Inventory from AWS
+  hosts: localhost
+  gather_facts: true  # Changed from false to true
+  
+  tasks:
+    - name: Get all elasticsearch hosts
+      set_fact:
+        es_hosts: "{{ groups['all'] | default([]) }}"
+
+    - name: debug es_hosts
+      debug:
+        var: es_hosts     
+    
+    - name: Generate static inventory content
+      set_fact:
+        inventory_content: |
+          # Generated from AWS Dynamic Inventory
+          # Date: {{ ansible_date_time.iso8601 }}
+          
+          [elasticsearch]
+          {% for host in es_hosts %}
+          {{ host }} ansible_host={{ hostvars[host]['ansible_host'] }} ansible_user={{ hostvars[host]['ansible_user'] | default('ec2-user') }}
+          {% endfor %}
+          
+          [elasticsearch:vars]
+          ansible_ssh_private_key_file=~/.ssh/vindicia-qa.pem
+          
+          [es_master_nodes]
+          {% for host in es_hosts if 'hot-node-1' in host %}
+          {{ host }} ansible_host={{ hostvars[host]['ansible_host'] }}
+          {% endfor %}
+
+          [es_hot_nodes]
+          {% for host in es_hosts if 'hot-node' in host %}
+          {{ host }} ansible_host={{ hostvars[host]['ansible_host'] }}
+          {% endfor %}
+          
+          [es_cold_nodes]  
+          {% for host in es_hosts if 'cold-node' in host %}
+          {{ host }} ansible_host={{ hostvars[host]['ansible_host'] }}
+          {% endfor %}
+          
+          [es_coordinator_nodes]
+          {% for host in es_hosts if 'coordinator' in host %}
+          {{ host }} ansible_host={{ hostvars[host]['ansible_host'] }}
+          {% endfor %}
+          
+          [logstash]
+          {% for host in es_hosts if 'logstash' in host %}
+          {{ host }} ansible_host={{ hostvars[host]['ansible_host'] }}
+          {% endfor %}
+          
+          [qa10]
+          {% for host in es_hosts if 'qa10' in host %}
+          {{ host }} ansible_host={{ hostvars[host]['ansible_host'] }}
+          {% endfor %}
+          
+          [qa11]
+          {% for host in es_hosts if 'qa11' in host %}
+          {{ host }} ansible_host={{ hostvars[host]['ansible_host'] }}
+          {% endfor %}
+
+    - name: Save static inventory
+      copy:
+        content: "{{ inventory_content }}"
+        dest: inventory/hosts
+        mode: '0644'
+    
+    - name: Display inventory location
+      debug:
+        msg: "Static inventory saved to inventory/hosts"

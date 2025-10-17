@@ -1,0 +1,30 @@
+# roles/elasticsearch/vars/main.yml
+---
+# Elasticsearch configuration
+es_version: "8.11.0"
+es_cluster_name: "slm-elasticsearch"
+es_node_name: "{{ inventory_hostname }}"
+es_http_port: 9200
+es_transport_port: 9300
+es_heap_size: "2g"
+
+# Paths
+es_home: "/usr/share/elasticsearch"
+es_config_dir: "/etc/elasticsearch"
+es_data_dir: "/var/lib/elasticsearch"
+es_logs_dir: "/var/log/elasticsearch"
+
+# Security (for now, we'll keep it simple)
+es_security_enabled: false
+es_xpack_security_enabled: false
+
+# Network settings
+es_network_host: "0.0.0.0"
+es_discovery_seed_hosts: 
+  - "{{ hostvars['qa11-slm-es-hot-node-1']['ansible_host'] }}"
+  - "{{ hostvars['qa10-slm-es-hot-node-1']['ansible_host'] }}"
+
+# Master nodes for cluster formation
+es_cluster_initial_master_nodes:
+  - "qa11-slm-es-hot-node-1"
+  - "qa10-slm-es-hot-node-1"

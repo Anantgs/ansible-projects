@@ -1,0 +1,6 @@
+---
+- name: Ensure Java is installed
+  ansible.builtin.yum:
+    name: java-11-openjdk
+    state: present
+  become: yes
