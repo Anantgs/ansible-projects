@@ -1,13 +1,11 @@
 
 [elasticsearch]
-staging-elk-cold-node-0 ansible_host=i-07a6822a62b2b4705 ansible_connection=aws_ssm
 
 [es_master_nodes]
 
 [es_hot_nodes]
           
 [es_cold_nodes]  
-staging-elk-cold-node-0 ansible_host=i-07a6822a62b2b4705 ansible_connection=aws_ssm
           
 [es_coordinator_nodes]
 
