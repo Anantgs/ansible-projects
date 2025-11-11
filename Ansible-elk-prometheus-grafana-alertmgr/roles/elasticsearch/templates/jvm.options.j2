@@ -1,0 +1,124 @@
+## JVM configuration for Elasticsearch Cold Nodes
+## IMPORTANT: JVM heap size should be set to no more than 50% of available RAM
+## For production systems, recommended heap size is between 1GB and 32GB
+
+################################################################
+## HEAP SIZE
+################################################################
+
+# Set initial and maximum heap sizes (both should be the same)
+-Xms{{ elasticsearch_heap_size }}
+-Xmx{{ elasticsearch_heap_size }}
+
+################################################################
+## GC CONFIGURATION
+################################################################
+
+# Use G1GC for better performance with large heaps
+-XX:+UseG1GC
+
+# Set GC logging for monitoring (Java 11+ unified logging)
+# Log to /var/log/elasticsearch to avoid permission errors
+-Xlog:gc*,gc+age=trace,safepoint:file=/var/log/elasticsearch/gc.log:utctime,level,pid,tags:filecount=32,filesize=64m
+
+# Note: -XX:+UseGCLogFileRotation, -XX:NumberOfGCLogFiles, and -XX:GCLogFileSize 
+# are deprecated in Java 11+. Use -Xlog with filecount and filesize instead.
+
+# Disable explicit GC
+-XX:+DisableExplicitGC
+
+################################################################
+## HEAP DUMP
+################################################################
+
+# Generate heap dump on OutOfMemoryError
+-XX:+HeapDumpOnOutOfMemoryError
+-XX:HeapDumpPath={{ elasticsearch_data_dir }}
+
+# Exit on OutOfMemoryError for clean restart
+-XX:+ExitOnOutOfMemoryError
+
+################################################################
+## JVM PERFORMANCE TUNINGS
+################################################################
+
+# Unlock experimental VM options (required for some G1GC options below)
+-XX:+UnlockExperimentalVMOptions
+
+# Reduce pause times
+-XX:G1HeapRegionSize=32m
+-XX:G1MixedGCCountTarget=8
+-XX:InitiatingHeapOccupancyPercent=75
+-XX:G1MixedGCLiveThresholdPercent=85
+-XX:G1RSetUpdatingPauseTimePercent=5
+-XX:G1MaxNewSizePercent=50
+-XX:G1NewSizePercent=40
+
+# Optimize for cold storage workloads (less frequent access)
+-XX:MaxGCPauseMillis=400
+
+################################################################
+## JVM BUG WORKAROUNDS
+################################################################
+
+# Workaround for JDK-8006267
+-XX:+UseStringDeduplication
+
+# Ensure UTF-8 encoding
+-Dfile.encoding=UTF-8
+
+# Use server JVM
+-server
+
+# Prefer IPv4
+-Djava.net.preferIPv4Stack=true
+
+# Optimize for cold storage (reduce memory pressure)
+-XX:+UnlockExperimentalVMOptions
+-XX:G1NewSizePercent=30
+-XX:G1MaxNewSizePercent=40
+
+################################################################
+## ELASTICSEARCH SPECIFIC
+################################################################
+
+# Set the timezone to UTC
+-Duser.timezone=UTC
+
+# Disable JVM assertions
+-da:*
+
+# Enable JFR for monitoring (Java 11+)
+-XX:+FlightRecorder
+
+################################################################
+## SECURITY CONFIGURATION
+################################################################
+
+# Temporary directory for Elasticsearch
+-Djava.io.tmpdir=${ES_TMPDIR}
+
+# Disable JVM DNS caching
+-Dnetworkaddress.cache.ttl=60
+-Dnetworkaddress.cache.negative.ttl=10
+
+################################################################
+## MEMORY CONFIGURATION
+################################################################
+
+# Ensure sufficient stack size
+-Xss1m
+
+# Compressed OOPs (enabled by default on 64-bit JVMs with heap < 32GB)
+# This is automatically handled by the JVM
+
+################################################################
+## ADVANCED OPTIONS (Cold Storage Optimizations)
+################################################################
+
+# Reduce metaspace size for cold nodes (they handle fewer operations)
+-XX:MetaspaceSize=128m
+-XX:MaxMetaspaceSize=256m
+
+# Optimize for throughput over latency for cold storage
+-XX:+UseTransparentHugePages

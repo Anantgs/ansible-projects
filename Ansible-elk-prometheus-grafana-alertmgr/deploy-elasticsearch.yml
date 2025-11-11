@@ -1,0 +1,220 @@
+---
+# Main playbook for deploying Elasticsearch to monitoring cold nodes
+# This playbook targets EC2 instances with tag application=monitoring 
+# and name containing 'cold'
+
+- name: Setup Python on Remote Hosts
+  hosts: app_monitoring
+  gather_facts: false
+  vars:
+    ansible_python_interpreter: /usr/bin/python3  # Use default Python 3.7 initially
+  tasks:
+    - name: Check and install Python 3.8
+      raw: command -v python3.8 || sudo amazon-linux-extras install python3.8 -y
+      register: python_setup
+      changed_when: false
+    
+    - name: Display Python setup result
+      debug:
+        msg: "{{ python_setup.stdout_lines }}"
+
+- name: Deploy Elasticsearch on Cold Storage Nodes
+  hosts: app_monitoring
+  gather_facts: true
+  become: true
+  vars:
+    # Override default variables for cold storage deployment
+    elasticsearch_cluster_name: "monitoring-cluster"
+    
+    # TROUBLESHOOTING FIX #5: Include 'master' role for single-node cluster
+    # Without master role, node cannot form a cluster and will show "master not discovered" errors
+    # For single-node deployments, the node must be master-eligible to bootstrap the cluster
+    elasticsearch_node_roles:
+      - "master"       # Required for single-node cluster formation
+      - "data_cold"    # Cold tier data storage
+      - "ingest"       # Ingest pipeline support
+    
+    # Cold storage specific heap size (adjust based on instance memory)
+    elasticsearch_heap_size: "{{ (ansible_memtotal_mb * 0.5) | int }}m"
+    
+    # Network configuration for multi-node cluster
+    elasticsearch_network_host: "{{ ansible_default_ipv4.address }}"
+    
+    # Discovery configuration
+    # For single-node development, use the node's own IP
+    # For multi-node, this will include all cold node IPs
+    elasticsearch_discovery_seed_hosts: "{{ [ansible_default_ipv4.address] if groups['app_monitoring'] | length == 1 else (groups['app_monitoring'] | map('extract', hostvars, 'ansible_default_ipv4', 'address') | list) }}"
+    
+    # Initial master nodes for cluster bootstrap
+    # For single node, use this node's name; for multi-node, use all cold node names
+    elasticsearch_initial_master_nodes: "{{ [elasticsearch_node_name] if groups['app_monitoring'] | length == 1 else (groups['app_monitoring'] | map('extract', hostvars, 'elasticsearch_node_name') | list) }}"
+    
+    # Security settings
+    # Set to true to enable SSL/TLS for transport and optionally HTTP
+    elasticsearch_security_enabled: true
+    
+    # CRITICAL: SSL keystore password configuration
+    # TROUBLESHOOTING FIX #6: Set to empty string when certificates have no password
+    # Our ssl-setup.yml generates certificates with --pass "" (no password)
+    # If you set a password here but certificates have none, Elasticsearch fails with:
+    #   "keystore password was incorrect" or "failed to decrypt safe contents entry"
+    # Only set a non-empty password if you regenerate certificates WITH a password
+    elasticsearch_ssl_keystore_password: ""
+    
+    # Enable SSL for HTTP (Kibana, API clients)
+    # Set to false for initial setup, true for production
+    elasticsearch_ssl_enabled: false
+    
+  pre_tasks:
+    - name: Display target host information
+      debug:
+        msg: |
+          Target Host: {{ inventory_hostname }}
+          Private IP: {{ ansible_default_ipv4.address }}
+          Instance Type: {{ ec2_instance_type | default('unknown') }}
+          Availability Zone: {{ ec2_availability_zone | default('unknown') }}
+          Node Role: {{ elasticsearch_node_role | default('cold') }}
+          Application Tag: {{ application_tag | default('unknown') }}
+          
+    - name: Ensure AWS CLI and boto3 are available for inventory
+      package:
+        name:
+          - python3-boto3
+          - awscli
+        state: present
+      delegate_to: localhost
+      run_once: true
+      become: false
+      when: false  # Disabled - packages already installed
+      
+    - name: Validate that this is indeed a cold node
+      assert:
+        that:
+          - "'cold' in (tags.Name | default('') | lower)"
+          - "tags.application == 'monitoring'"
+        fail_msg: "This host does not match the criteria for cold node deployment"
+        success_msg: "Host validated as cold storage node"
+        
+    - name: Check system requirements
+      assert:
+        that:
+          - ansible_memtotal_mb >= 2048
+          - ansible_processor_vcpus >= 2
+        fail_msg: "System does not meet minimum requirements (2GB RAM, 2 vCPUs)"
+        success_msg: "System meets minimum requirements"
+
+  tasks:
+    - name: Set node-specific variables
+      set_fact:
+        elasticsearch_node_name: "{{ node_name | default(inventory_hostname) }}"
+        elasticsearch_data_dir: "/var/lib/elasticsearch"
+        elasticsearch_log_dir: "/var/log/elasticsearch"
+        
+    - name: Include Elasticsearch role
+      include_role:
+        name: elasticsearch
+        
+  post_tasks:
+    # TROUBLESHOOTING FIX #7: Health check must use actual IP, not localhost
+    # Elasticsearch binds to network.host (IP address), not 127.0.0.1
+    # Using localhost will result in connection refused errors
+    # 
+    # TROUBLESHOOTING FIX #8: Handle authentication when security is enabled
+    # With xpack.security.enabled: true, health check needs credentials or will get 401
+    # Options: 
+    #   1. Use force_basic_auth with elastic user credentials
+    #   2. Temporarily disable validate_certs and authentication for initial setup
+    #   3. Use _cluster/health endpoint which may allow anonymous access
+    - name: Wait for Elasticsearch cluster to be healthy
+      uri:
+        url: "http://{{ ansible_default_ipv4.address }}:9200/_cluster/health?wait_for_status=yellow&timeout=300s"
+        method: GET
+        status_code: [200, 401]  # Accept 401 as "service is up but needs auth"
+        validate_certs: no
+      register: cluster_health
+      retries: 12
+      delay: 30
+      until: cluster_health.status in [200, 401]
+      
+    - name: Check if cluster is accessible
+      debug:
+        msg:
+          - "Elasticsearch Status: {{ 'Responding' if cluster_health.status in [200, 401] else 'Not responding' }}"
+          - "HTTP Status Code: {{ cluster_health.status }}"
+          - "{% if cluster_health.status == 401 %}Security is enabled - authentication required. Run: /usr/share/elasticsearch/bin/elasticsearch-reset-password -u elastic{% endif %}"
+          - "{% if cluster_health.status == 200 %}Cluster Health: {{ cluster_health.json.status | default('unknown') }}{% endif %}"
+      
+    - name: Display cluster information
+      debug:
+        msg: |
+          Cluster Name: {{ cluster_health.json.cluster_name }}
+          Cluster Status: {{ cluster_health.json.status }}
+          Number of Nodes: {{ cluster_health.json.number_of_nodes }}
+          Number of Data Nodes: {{ cluster_health.json.number_of_data_nodes }}
+          Active Primary Shards: {{ cluster_health.json.active_primary_shards }}
+          Active Shards: {{ cluster_health.json.active_shards }}
+      when: 
+        - cluster_health.status == 200
+        - cluster_health.json is defined
+      
+    - name: Create index template for cold storage
+      uri:
+        url: "http://{{ ansible_default_ipv4.address }}:9200/_index_template/cold-storage-template"
+        method: PUT
+        body_format: json
+        body:
+          index_patterns:
+            - "logs-*"
+            - "metrics-*"
+            - "events-*"
+          priority: 100
+          template:
+            settings:
+              number_of_shards: 1
+              number_of_replicas: 0
+              index:
+                codec: "best_compression"
+                routing:
+                  allocation:
+                    require:
+                      node_tier: "cold"
+                refresh_interval: "60s"
+                search:
+                  throttled: true
+            mappings:
+              properties:
+                "@timestamp":
+                  type: "date"
+                message:
+                  type: "text"
+                  analyzer: "standard"
+        status_code: 200
+      run_once: true
+      when: cluster_health.status == 200
+
+  handlers:
+    - name: restart elasticsearch
+      systemd:
+        name: elasticsearch
+        state: restarted
+        daemon_reload: true
+
+- name: Verify Elasticsearch Cold Node Installation
+  hosts: app_monitoring
+  gather_facts: false
+  tasks:
+    - name: Check Elasticsearch node info
+      uri:
+        url: "http://{{ ansible_default_ipv4.address }}:9200/_nodes/_local"
+        method: GET
+        status_code: 200
+      register: node_info
+      
+    - name: Display node information
+      debug:
+        msg: |
+          Node Name: {{ node_info.json.nodes[node_info.json.nodes.keys() | first].name }}
+          Node Roles: {{ node_info.json.nodes[node_info.json.nodes.keys() | first].roles }}
+          Node Attributes: {{ node_info.json.nodes[node_info.json.nodes.keys() | first].attributes }}
+          Elasticsearch Version: {{ node_info.json.nodes[node_info.json.nodes.keys() | first].version }}
+      when: node_info.json is defined

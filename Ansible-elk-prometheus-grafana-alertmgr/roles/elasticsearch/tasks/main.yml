@@ -1,0 +1,258 @@
+---
+# Elasticsearch installation and configuration tasks
+
+# ===== PREREQUISITE CHECKS =====
+- name: Check if Elasticsearch is already installed
+  command: rpm -q elasticsearch
+  register: elasticsearch_installed
+  failed_when: false
+  changed_when: false
+
+- name: Display Elasticsearch installation status
+  debug:
+    msg: "{{ 'Elasticsearch is installed: ' + elasticsearch_installed.stdout if elasticsearch_installed.rc == 0 else 'Elasticsearch is NOT installed - will check prerequisites and install' }}"
+
+# ===== SYSTEM PREREQUISITES (only if not installed) =====
+- name: Check system prerequisites
+  include_tasks: prerequisites.yml
+  when: elasticsearch_installed.rc != 0
+  tags:
+    - prerequisites
+    - validation
+
+# ===== JAVA CHECKS =====
+- name: Check if Java is installed
+  shell: java -version 2>&1 | head -1
+  register: java_check
+  failed_when: false
+  changed_when: false
+
+- name: Display Java status
+  debug:
+    msg: "{{ 'Java is installed: ' + java_check.stdout if java_check.rc == 0 else 'Java is NOT installed' }}"
+
+- name: Check Java version meets requirements (11+)
+  assert:
+    that:
+      - java_check.rc == 0 or elasticsearch_install_java | default(true)
+    fail_msg: "Java is not installed and auto-installation is disabled"
+    success_msg: "Java check passed"
+  when: java_check.rc != 0
+
+- name: Check if Elasticsearch service is running
+  shell: systemctl is-active elasticsearch
+  register: elasticsearch_running
+  failed_when: false
+  changed_when: false
+  when: elasticsearch_installed.rc == 0
+
+- name: Display Elasticsearch service status
+  debug:
+    msg: "Elasticsearch service is {{ elasticsearch_running.stdout if elasticsearch_installed.rc == 0 else 'not installed' }}"
+  when: elasticsearch_installed.rc == 0
+
+# ===== INSTALLATION =====
+- name: Install Java (Amazon Corretto 11) and dependencies
+  shell: yum install -y {{ item }}
+  loop: "{{ elasticsearch_dependencies }}"
+  become: true
+  register: yum_install_result
+  changed_when: "'already installed' not in yum_install_result.stdout and 'Nothing to do' not in yum_install_result.stdout"
+  failed_when: yum_install_result.rc != 0 and 'already installed' not in yum_install_result.stdout and 'Nothing to do' not in yum_install_result.stdout
+  when: java_check.rc != 0 or elasticsearch_install_java | default(true)
+
+- name: Verify Java installation after install
+  shell: java -version 2>&1 | head -1
+  register: java_verify
+  changed_when: false
+  when: yum_install_result is changed
+
+- name: Display Java version after installation
+  debug:
+    msg: "Java installed successfully: {{ java_verify.stdout }}"
+  when: 
+    - yum_install_result is changed
+    - java_verify is defined
+
+- name: Import Elasticsearch GPG key
+  rpm_key:
+    key: "{{ elasticsearch_repo_key_url }}"
+    state: present
+  become: true
+  when: elasticsearch_installed.rc != 0
+
+- name: Add Elasticsearch repository
+  yum_repository:
+    name: elasticsearch-8.x
+    description: Elasticsearch repository for 8.x packages
+    baseurl: "{{ elasticsearch_repo_url }}"
+    gpgcheck: true
+    gpgkey: "{{ elasticsearch_repo_key_url }}"
+    enabled: true
+  become: true
+  when: elasticsearch_installed.rc != 0
+
+- name: Install Elasticsearch
+  shell: yum install -y elasticsearch
+  become: true
+  register: es_install_result
+  changed_when: "'already installed' not in es_install_result.stdout and 'Nothing to do' not in es_install_result.stdout"
+  failed_when: es_install_result.rc != 0 and 'already installed' not in es_install_result.stdout and 'Nothing to do' not in es_install_result.stdout
+  when: elasticsearch_installed.rc != 0
+  notify:
+    - restart elasticsearch
+
+- name: Verify Elasticsearch installation
+  command: rpm -q elasticsearch
+  register: elasticsearch_verify
+  changed_when: false
+  when: es_install_result is changed
+
+- name: Display Elasticsearch version after installation
+  debug:
+    msg: "Elasticsearch installed successfully: {{ elasticsearch_verify.stdout }}"
+  when: 
+    - es_install_result is changed
+    - elasticsearch_verify is defined
+    - restart elasticsearch
+
+- name: Check if elasticsearch user exists
+  shell: id elasticsearch
+  register: es_user_check
+  failed_when: false
+  changed_when: false
+
+- name: Create elasticsearch user
+  user:
+    name: "{{ elasticsearch_user }}"
+    group: "{{ elasticsearch_group }}"
+    system: true
+    shell: /bin/false
+    home: "{{ elasticsearch_home_dir }}"
+    createhome: false
+  become: true
+  when: es_user_check.rc != 0
+
+- name: Set system limits for Elasticsearch
+  blockinfile:
+    path: /etc/security/limits.conf
+    block: |
+      {{ elasticsearch_user }} soft nofile {{ elasticsearch_system_settings.fs_file_max }}
+      {{ elasticsearch_user }} hard nofile {{ elasticsearch_system_settings.fs_file_max }}
+      {{ elasticsearch_user }} soft memlock {{ elasticsearch_system_settings.memlock_limit }}
+      {{ elasticsearch_user }} hard memlock {{ elasticsearch_system_settings.memlock_limit }}
+    marker: "# {mark} ANSIBLE MANAGED BLOCK - Elasticsearch limits"
+  become: true
+  notify:
+    - restart elasticsearch
+
+- name: Configure vm.max_map_count
+  sysctl:
+    name: vm.max_map_count
+    value: "{{ elasticsearch_system_settings.vm_max_map_count }}"
+    state: present
+    reload: true
+  become: true
+
+# ===== DIRECTORY STRUCTURE SETUP =====
+- name: Setup Elasticsearch directory structure and permissions
+  include_tasks: directories.yml
+  tags:
+    - directories
+    - permissions
+
+# ===== SSL CERTIFICATE SETUP =====
+- name: Setup SSL certificates for secure communication
+  include_tasks: ssl-setup.yml
+  when: elasticsearch_security_enabled | default(true)
+  tags:
+    - ssl
+    - certificates
+
+# ===== KEYSTORE CONFIGURATION =====
+- name: Configure Elasticsearch keystore
+  include_tasks: keystore.yml
+  when: elasticsearch_security_enabled | default(true)
+  tags:
+    - keystore
+    - security
+
+- name: Create Elasticsearch directories
+  file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ elasticsearch_user }}"
+    group: "{{ elasticsearch_group }}"
+    mode: '0755'
+  loop:
+    - "{{ elasticsearch_data_dir }}"
+    - "{{ elasticsearch_log_dir }}"
+    - "{{ elasticsearch_pid_dir }}"
+  become: true
+
+- name: Generate Elasticsearch configuration
+  template:
+    src: elasticsearch.yml.j2
+    dest: "{{ elasticsearch_config_dir }}/elasticsearch.yml"
+    owner: root
+    group: "{{ elasticsearch_group }}"
+    mode: '0660'
+    backup: true
+  become: true
+  notify:
+    - restart elasticsearch
+
+- name: Configure JVM options
+  template:
+    src: jvm.options.j2
+    dest: "{{ elasticsearch_config_dir }}/jvm.options"
+    owner: root
+    group: "{{ elasticsearch_group }}"
+    mode: '0660'
+    backup: true
+  become: true
+  notify:
+    - restart elasticsearch
+
+- name: Configure log4j2 properties
+  copy:
+    content: "{{ lookup('file', 'log4j2.properties.static') | regex_replace('LOG_LEVEL_PLACEHOLDER', elasticsearch_log_level | lower) }}"
+    dest: "{{ elasticsearch_config_dir }}/log4j2.properties"
+    owner: root
+    group: "{{ elasticsearch_group }}"
+    mode: '0660'
+    backup: true
+  become: true
+  notify:
+    - restart elasticsearch
+
+# Note: Firewall configuration skipped - EC2 instances use Security Groups for network access control
+# If you need to configure firewalld, add tasks here manually
+
+- name: Enable and start Elasticsearch service
+  systemd:
+    name: "{{ elasticsearch_service_name }}"
+    state: "{{ elasticsearch_service_state }}"
+    enabled: "{{ elasticsearch_service_enabled }}"
+    daemon_reload: true
+  become: true
+
+- name: Wait for Elasticsearch to start
+  shell: curl -s -o /dev/null -w "%{http_code}" http://localhost:{{ elasticsearch_http_port }}/_cluster/health
+  register: elasticsearch_health_check
+  until: elasticsearch_health_check.stdout == "200"
+  retries: 12
+  delay: 10
+  when: elasticsearch_service_state == "started"
+  changed_when: false
+
+- name: Get Elasticsearch cluster health
+  shell: curl -s http://localhost:{{ elasticsearch_http_port }}/_cluster/health
+  register: elasticsearch_health
+  when: elasticsearch_service_state == "started"
+  changed_when: false
+
+- name: Display Elasticsearch cluster health
+  debug:
+    msg: "Elasticsearch cluster health: {{ elasticsearch_health.stdout | default('unknown') }}"
+  when: elasticsearch_health is defined and elasticsearch_health.stdout is defined

@@ -1,0 +1,125 @@
+---
+# Group variables for Elasticsearch cold storage nodes
+# These variables apply to all hosts in the elasticsearch_cold_nodes group
+
+# Elasticsearch version and installation
+elasticsearch_version: "8.11.0"
+elasticsearch_install_method: "package"
+
+# Cluster configuration
+elasticsearch_cluster_name: "monitoring-cluster"
+
+# Node configuration for cold storage
+elasticsearch_node_roles:
+  - "data_cold"
+  - "ingest"
+
+# Memory and performance settings optimized for cold storage
+# Heap size will be calculated as 50% of available RAM
+elasticsearch_heap_size: "{{ (ansible_memtotal_mb * 0.5) | int }}m"
+
+# Network settings
+elasticsearch_network_host: "{{ ansible_default_ipv4.address }}"
+elasticsearch_http_port: 9200
+elasticsearch_transport_port: 9300
+
+# Cold storage specific settings
+elasticsearch_cold_node_settings:
+  allocation_awareness_attributes: "node_tier"
+  search_throttled: true
+  index_codec: "best_compression"
+
+# Index settings optimized for cold storage
+elasticsearch_index_settings:
+  number_of_shards: 1
+  number_of_replicas: 0
+  refresh_interval: "60s"
+  codec: "best_compression"
+
+# System resource limits for cold nodes
+elasticsearch_system_settings:
+  vm_max_map_count: 262144
+  fs_file_max: 65536
+  memlock_limit: "unlimited"
+
+# Security configuration
+elasticsearch_security_enabled: true
+elasticsearch_security_auto_configuration: false
+
+# Logging configuration (reduced for cold storage)
+elasticsearch_log_level: "INFO"
+
+# Discovery settings (will be populated by playbook)
+elasticsearch_discovery_seed_hosts: []
+elasticsearch_initial_master_nodes: []
+
+# Service configuration
+elasticsearch_service_state: "started"
+elasticsearch_service_enabled: true
+
+# Firewall configuration
+elasticsearch_firewall_ports:
+  - "9200/tcp"
+  - "9300/tcp"
+
+# Package dependencies
+elasticsearch_dependencies:
+  - java-11-openjdk
+  - wget
+  - curl
+  - htop
+  - iotop
+
+# Cold storage specific JVM settings
+elasticsearch_jvm_options:
+  - "-Xms{{ elasticsearch_heap_size }}"
+  - "-Xmx{{ elasticsearch_heap_size }}"
+  - "-XX:+UseG1GC"
+  - "-XX:MaxGCPauseMillis=400"
+  - "-XX:+HeapDumpOnOutOfMemoryError"
+  - "-XX:HeapDumpPath={{ elasticsearch_data_dir }}"
+
+# Index lifecycle management settings for cold storage
+elasticsearch_ilm_policies:
+  cold_storage_policy:
+    policy:
+      phases:
+        hot:
+          actions:
+            rollover:
+              max_size: "50gb"
+              max_age: "30d"
+        warm:
+          min_age: "30d"
+          actions:
+            allocate:
+              number_of_replicas: 0
+            forcemerge:
+              max_num_segments: 1
+        cold:
+          min_age: "90d"
+          actions:
+            allocate:
+              require:
+                node_tier: "cold"
+            readonly: {}
+        delete:
+          min_age: "365d"
+
+# Monitoring and alerting settings
+elasticsearch_monitoring:
+  enabled: true
+  collection_enabled: true
+  cluster_alerts_enabled: true
+
+# Backup configuration for cold storage
+elasticsearch_backup:
+  repository: "cold_storage_backups"
+  schedule: "0 2 * * *"  # Daily at 2 AM
+  retention: "30d"
+
+# Cold node specific attributes
+elasticsearch_node_attributes:
+  node_tier: "cold"
+  data_type: "archive"
+  storage_type: "compressed"

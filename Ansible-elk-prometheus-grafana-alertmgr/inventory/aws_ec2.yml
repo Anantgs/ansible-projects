@@ -1,0 +1,98 @@
+# AWS EC2 Dynamic Inventory Configuration
+# This inventory plugin will dynamically discover EC2 instances based on tags
+plugin: amazon.aws.aws_ec2
+
+# AWS regions to search (adjust as needed)
+regions:
+  - us-east-1
+
+# Cache settings for better performance
+cache: true
+cache_plugin: memory
+cache_timeout: 300
+
+# Key to use for hostname (use private IP for internal communication)
+hostnames:
+  - private-ip-address
+  - tag:Name
+
+# Only include running instances
+filters:
+  instance-state-name: running
+  # Only include instances with SSM agent running (optional)
+  # instance-state-name: running
+
+# Group instances based on tags and naming patterns
+keyed_groups:
+  # Group by Application tag
+  - key: tags.application | default('untagged')
+    prefix: app
+    separator: "_"
+  
+  # Group monitoring instances
+  - key: tags.application
+    values: ['monitoring']
+    prefix: monitoring
+
+  # Group by instance type
+  - key: instance_type
+    prefix: type
+    separator: "_"
+
+  # Group by availability zone
+  - key: placement.availability_zone
+    prefix: az
+    separator: "_"
+
+# Conditional groups for cold nodes
+conditional_groups:
+  # Cold nodes group - instances with application=monitoring AND name contains 'cold'
+  elasticsearch_cold_nodes: >-
+    (tags.application == 'monitoring') and 
+    ('cold' in tags.Name|default('')|lower)
+  
+  # All monitoring nodes
+  monitoring_nodes: >-
+    tags.application == 'monitoring'
+
+# Compose variables for each host
+compose:
+  # Set ansible connection details for SSM
+  ansible_host: instance_id
+  ansible_connection: aws_ssm
+  ansible_aws_ssm_region: us-east-1
+  ansible_aws_ssm_bucket_name: ssm-session-logs-534739421462-us-east-1
+  ansible_user: ec2-user
+  
+  # Instance metadata
+  ec2_instance_id: instance_id
+  ec2_instance_type: instance_type
+  ec2_region: placement.region
+  ec2_availability_zone: placement.availability_zone
+  ec2_private_ip: private_ip_address
+  
+  # Tag-based variables
+  application_tag: tags.application | default('untagged')
+  environment_tag: tags.Environment | default('dev')
+  node_name: tags.Name | default(instance_id)
+  
+  # Elasticsearch node role determination
+  elasticsearch_node_role: >-
+    {%- if 'cold' in (tags.Name | default('')) | lower -%}
+    cold
+    {%- elif 'hot' in (tags.Name | default('')) | lower -%}
+    hot
+    {%- elif 'warm' in (tags.Name | default('')) | lower -%}
+    warm
+    {%- elif 'master' in (tags.Name | default('')) | lower -%}
+    master
+    {%- else -%}
+    data
+    {%- endif -%}
+
+# Use strict mode for better error handling
+strict: false
+
+# Include/exclude hosts based on patterns
+# include_filters: []
+# exclude_filters: []

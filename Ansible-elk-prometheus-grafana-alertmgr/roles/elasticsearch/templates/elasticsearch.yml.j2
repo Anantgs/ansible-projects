@@ -1,0 +1,137 @@
+# ======================== Elasticsearch Configuration =========================
+#
+# NOTE: Elasticsearch comes with reasonable defaults for most settings.
+#       Before you set out to tweak and tune the configuration, make sure you
+#       understand what are you trying to accomplish and the consequences.
+#
+# The primary way of configuring a node is via this file. This template lists
+# the most important settings you may want to configure for a production cluster.
+#
+# Please consult the documentation for further information on configuration options:
+# https://www.elastic.co/guide/en/elasticsearch/reference/index.html
+#
+# ---------------------------------- Cluster -----------------------------------
+#
+# Use a descriptive name for your cluster:
+#
+cluster.name: {{ elasticsearch_cluster_name }}
+#
+# ------------------------------------ Node ------------------------------------
+#
+# Use a descriptive name for the node:
+#
+node.name: {{ elasticsearch_node_name }}
+#
+# Add custom attributes to the node:
+#
+node.attr.node_tier: cold
+node.attr.rack_id: {{ ec2_availability_zone | default('unknown') }}
+node.attr.instance_type: {{ ec2_instance_type | default('unknown') }}
+#
+# Node roles (cold storage node configuration):
+#
+node.roles: {{ elasticsearch_node_roles | to_json }}
+#
+# ----------------------------------- Paths ------------------------------------
+#
+# Path to directory where to store the data (separate multiple locations by comma):
+#
+path.data: {{ elasticsearch_data_dir }}
+#
+# Path to log files:
+#
+path.logs: {{ elasticsearch_log_dir }}
+#
+# ----------------------------------- Memory -----------------------------------
+#
+# Lock the memory on startup:
+#
+bootstrap.memory_lock: {{ elasticsearch_bootstrap_memory_lock | lower }}
+#
+# ---------------------------------- Network -----------------------------------
+#
+# By default Elasticsearch is only accessible on localhost. Set a different
+# address here to expose this node on the network:
+#
+network.host: {{ elasticsearch_network_host }}
+#
+# By default Elasticsearch listens for HTTP traffic on the first free port it
+# finds starting at 9200. Set a specific HTTP port here:
+#
+http.port: {{ elasticsearch_http_port }}
+#
+# Transport port for node-to-node communication:
+#
+transport.port: {{ elasticsearch_transport_port }}
+#
+# --------------------------------- Discovery ----------------------------------
+#
+# Pass an initial list of hosts to perform discovery when this node is started:
+# The default list of hosts is ["127.0.0.1", "[::1]"]
+#
+{% if elasticsearch_discovery_seed_hosts %}
+discovery.seed_hosts: {{ elasticsearch_discovery_seed_hosts | to_json }}
+{% endif %}
+#
+# Bootstrap the cluster using an initial set of master-eligible nodes:
+#
+{% if elasticsearch_initial_master_nodes %}
+cluster.initial_master_nodes: {{ elasticsearch_initial_master_nodes | to_json }}
+{% endif %}
+#
+# ---------------------------------- Various -----------------------------------
+#
+# Allow wildcard deletion of indices:
+#
+action.destructive_requires_name: false
+#
+# ---------------------------------- Security ----------------------------------
+#
+# Enable security features
+xpack.security.enabled: {{ elasticsearch_security_enabled | lower }}
+xpack.security.enrollment.enabled: {{ elasticsearch_security_auto_configuration | lower }}
+#
+# Enable encryption for HTTP API client connections, such as Kibana, Logstash, and Agents
+{% if elasticsearch_ssl_enabled %}
+xpack.security.http.ssl:
+  enabled: true
+  keystore.path: http.p12
+{% else %}
+xpack.security.http.ssl:
+  enabled: false
+{% endif %}
+#
+# Enable encryption and mutual authentication between cluster nodes
+{% if elasticsearch_security_enabled %}
+xpack.security.transport.ssl:
+  enabled: true
+  verification_mode: certificate
+  client_authentication: required
+  keystore.path: elastic-certificates.p12
+  truststore.path: elastic-certificates.p12
+{% else %}
+xpack.security.transport.ssl:
+  enabled: false
+{% endif %}
+#
+# ---------------------------------- Cold Node Specific Settings --------------
+#
+# Index allocation settings for cold nodes
+cluster.routing.allocation.awareness.attributes: node_tier
+#
+# Cold storage specific settings
+indices.recovery.max_bytes_per_sec: 40mb
+cluster.routing.allocation.node_concurrent_recoveries: 2
+#
+# Reduce search resources for cold storage
+search.default_search_timeout: 60s
+indices.requests.cache.size: 1%
+indices.fielddata.cache.size: 5%
+#
+# ---------------------------------- Logging -----------------------------------
+#
+# Set the log level
+logger.level: {{ elasticsearch_log_level }}
+#
+# Note: Slow log thresholds are index-level settings and must be configured
+# via the API after the cluster is running, not in elasticsearch.yml

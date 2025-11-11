@@ -1,0 +1,42 @@
+---
+# Directory structure and permissions setup for Elasticsearch
+# Based on manual setup requirements to fix permission errors
+
+- name: Create required Elasticsearch directories
+  file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: '/var/log/elasticsearch', owner: 'elasticsearch', group: 'elasticsearch', mode: '0755' }
+    - { path: '/usr/share/elasticsearch/logs', owner: 'elasticsearch', group: 'elasticsearch', mode: '0755' }
+    - { path: '/usr/share/elasticsearch/data', owner: 'elasticsearch', group: 'elasticsearch', mode: '0750' }
+    - { path: '/var/lib/elasticsearch', owner: 'elasticsearch', group: 'elasticsearch', mode: '0755' }
+    - { path: '/var/run/elasticsearch', owner: 'elasticsearch', group: 'elasticsearch', mode: '0755' }
+  become: true
+
+- name: Ensure /usr/share/elasticsearch ownership is correct
+  file:
+    path: /usr/share/elasticsearch
+    owner: elasticsearch
+    group: elasticsearch
+    recurse: true
+  become: true
+
+- name: Verify directory permissions
+  stat:
+    path: "{{ item }}"
+  loop:
+    - /var/log/elasticsearch
+    - /usr/share/elasticsearch/logs
+    - /usr/share/elasticsearch/data
+  register: dir_permissions
+  become: true
+
+- name: Display directory permissions
+  debug:
+    msg: "{{ item.item }} - Owner: {{ item.stat.pw_name }}:{{ item.stat.gr_name }}, Mode: {{ item.stat.mode }}"
+  loop: "{{ dir_permissions.results }}"
+  when: item.stat.exists

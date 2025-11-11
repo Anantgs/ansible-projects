@@ -1,0 +1,66 @@
+---
+# Global variables for all monitoring infrastructure
+
+# AWS Configuration
+aws_region: "us-east-1"
+aws_availability_zones:
+  - "us-east-1a"
+  - "us-east-1b"
+  - "us-east-1c"
+
+# Common tags expected on EC2 instances
+required_tags:
+  application: "monitoring"
+  environment: "production"
+  managed_by: "ansible"
+
+# Common system settings
+common_packages:
+  - htop
+  - iotop
+  - wget
+  - curl
+  - unzip
+  - vim
+  - git
+
+# Timezone settings
+system_timezone: "UTC"
+
+# SSH configuration
+ssh_key_path: "~/.ssh/monitoring-key.pem"
+ssh_user: "ec2-user"
+
+# Security settings
+firewall_enabled: true
+selinux_state: "enforcing"
+
+# Log retention settings
+log_retention_days: 30
+
+# Backup settings
+backup_enabled: true
+backup_retention_days: 90
+
+# Monitoring settings
+monitoring_enabled: true
+metrics_collection_interval: "60s"
+
+# Network settings
+internal_network: "10.0.0.0/16"
+allowed_ssh_cidrs:
+  - "10.0.0.0/16"  # Internal network
+  - "0.0.0.0/0"    # Adjust as needed for security
+
+# Common directory paths
+app_base_dir: "/opt"
+log_base_dir: "/var/log"
+data_base_dir: "/var/lib"
+
+# Java settings (common for ELK stack)
+java_package: "java-11-openjdk"
+java_home: "/usr/lib/jvm/java-11-openjdk"
+
+# System tuning
+system_swappiness: 1
+system_max_map_count: 262144

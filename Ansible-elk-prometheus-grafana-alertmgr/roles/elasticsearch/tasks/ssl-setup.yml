@@ -1,0 +1,84 @@
+---
+# SSL Certificate Setup for Elasticsearch
+# This file handles certificate generation and distribution
+
+- name: Generate CA certificate (on first node only)
+  shell: |
+    /usr/share/elasticsearch/bin/elasticsearch-certutil ca \
+      --out /usr/share/elasticsearch/elastic-stack-ca.p12 \
+      --pass ""
+  args:
+    creates: /usr/share/elasticsearch/elastic-stack-ca.p12
+  when: inventory_hostname == groups['app_monitoring'][0]
+  become: yes
+
+- name: Generate node certificates (on first node only)
+  shell: |
+    /usr/share/elasticsearch/bin/elasticsearch-certutil cert \
+      --ca /usr/share/elasticsearch/elastic-stack-ca.p12 \
+      --ca-pass "" \
+      --out /usr/share/elasticsearch/elastic-certificates.p12 \
+      --pass "{{ elasticsearch_ssl_keystore_password | default('') }}"
+  args:
+    creates: /usr/share/elasticsearch/elastic-certificates.p12
+  when: inventory_hostname == groups['app_monitoring'][0]
+  become: yes
+
+- name: Set permissions on certificates (on first node)
+  file:
+    path: "/usr/share/elasticsearch/{{ item }}"
+    owner: elasticsearch
+    group: elasticsearch
+    mode: '0660'
+  loop:
+    - elastic-stack-ca.p12
+    - elastic-certificates.p12
+  when: inventory_hostname == groups['app_monitoring'][0]
+  become: yes
+
+- name: Fetch certificates from first node to control machine
+  fetch:
+    src: "/usr/share/elasticsearch/{{ item }}"
+    dest: "/tmp/elasticsearch-certs/"
+    flat: yes
+  loop:
+    - elastic-stack-ca.p12
+    - elastic-certificates.p12
+  when: inventory_hostname == groups['app_monitoring'][0]
+  become: yes
+
+- name: Distribute certificates to all other nodes
+  copy:
+    src: "/tmp/elasticsearch-certs/{{ item }}"
+    dest: "/etc/elasticsearch/{{ item }}"
+    owner: root
+    group: elasticsearch
+    mode: '0660'
+  loop:
+    - elastic-stack-ca.p12
+    - elastic-certificates.p12
+  when: inventory_hostname != groups['app_monitoring'][0]
+  become: yes
+
+- name: Move certificates to /etc/elasticsearch on first node
+  command: mv "/usr/share/elasticsearch/{{ item }}" "/etc/elasticsearch/{{ item }}"
+  args:
+    creates: "/etc/elasticsearch/{{ item }}"
+    removes: "/usr/share/elasticsearch/{{ item }}"
+  loop:
+    - elastic-stack-ca.p12
+    - elastic-certificates.p12
+  when: inventory_hostname == groups['app_monitoring'][0]
+  become: yes
+  ignore_errors: yes
+
+- name: Ensure certificates have correct permissions in /etc/elasticsearch
+  file:
+    path: "/etc/elasticsearch/{{ item }}"
+    owner: root
+    group: elasticsearch
+    mode: '0660'
+  loop:
+    - elastic-stack-ca.p12
+    - elastic-certificates.p12
+  become: yes

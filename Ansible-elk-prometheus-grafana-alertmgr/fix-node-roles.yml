@@ -1,0 +1,15 @@
+---
+- name: Fix Elasticsearch Node Roles
+  hosts: app_monitoring
+  become: yes
+  tasks:
+    - name: Update node roles to include master
+      lineinfile:
+        path: /etc/elasticsearch/elasticsearch.yml
+        regexp: '^node\.roles:'
+        line: 'node.roles: ["master", "data_cold", "ingest"]'
+    
+    - name: Restart Elasticsearch
+      systemd:
+        name: elasticsearch
+        state: restarted

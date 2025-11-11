@@ -1,0 +1,20 @@
+---
+# Test SSM connectivity playbook
+- name: Test SSM Connection
+  hosts: app_monitoring
+  gather_facts: false
+  vars:
+    ansible_connection: aws_ssm
+    ansible_aws_ssm_region: us-east-1
+    ansible_user: ec2-user
+  tasks:
+    - name: Test basic connectivity
+      ping:
+      
+    - name: Get hostname
+      command: hostname
+      register: hostname_result
+      
+    - name: Display hostname
+      debug:
+        msg: "Connected to: {{ hostname_result.stdout }}"

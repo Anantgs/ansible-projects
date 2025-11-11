@@ -1,0 +1,31 @@
+---
+# Elasticsearch handlers
+
+- name: restart elasticsearch
+  systemd:
+    name: "{{ elasticsearch_service_name }}"
+    state: restarted
+    daemon_reload: true
+  become: true
+  listen: "restart elasticsearch"
+
+- name: reload elasticsearch
+  systemd:
+    name: "{{ elasticsearch_service_name }}"
+    state: reloaded
+  become: true
+  listen: "reload elasticsearch"
+
+- name: start elasticsearch
+  systemd:
+    name: "{{ elasticsearch_service_name }}"
+    state: started
+  become: true
+  listen: "start elasticsearch"
+
+- name: stop elasticsearch
+  systemd:
+    name: "{{ elasticsearch_service_name }}"
+    state: stopped
+  become: true
+  listen: "stop elasticsearch"

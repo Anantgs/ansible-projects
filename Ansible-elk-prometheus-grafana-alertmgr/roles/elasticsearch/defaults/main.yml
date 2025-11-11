@@ -1,0 +1,105 @@
+---
+# Elasticsearch role defaults
+# These can be overridden in group_vars or host_vars
+
+# Elasticsearch version
+elasticsearch_version: "8.11.0"
+
+# Installation method (package, docker, or tarball)
+elasticsearch_install_method: "package"
+
+# Auto-install Java if not present
+elasticsearch_install_java: true
+
+# System requirements
+elasticsearch_min_memory_mb: 2048
+elasticsearch_min_disk_gb: 5  # Minimum disk space in GB
+
+# Repository configuration
+elasticsearch_repo_key_url: "https://artifacts.elastic.co/GPG-KEY-elasticsearch"
+elasticsearch_repo_url: "https://artifacts.elastic.co/packages/8.x/yum"
+
+# Service configuration
+elasticsearch_service_name: "elasticsearch"
+elasticsearch_service_state: "started"
+elasticsearch_service_enabled: true
+
+# User and group
+elasticsearch_user: "elasticsearch"
+elasticsearch_group: "elasticsearch"
+
+# Directories
+elasticsearch_home_dir: "/usr/share/elasticsearch"
+elasticsearch_config_dir: "/etc/elasticsearch"
+elasticsearch_data_dir: "/var/lib/elasticsearch"
+elasticsearch_log_dir: "/var/log/elasticsearch"
+elasticsearch_pid_dir: "/var/run/elasticsearch"
+
+# JVM Heap size (should be 50% of available RAM, max 32GB)
+elasticsearch_heap_size: "2g"
+
+# Network configuration
+elasticsearch_network_host: "0.0.0.0"
+elasticsearch_http_port: 9200
+elasticsearch_transport_port: 9300
+
+# Cluster configuration
+elasticsearch_cluster_name: "monitoring-cluster"
+elasticsearch_node_name: "{{ ansible_hostname }}"
+
+# Node roles (for cold nodes)
+elasticsearch_node_roles:
+  - "data_cold"
+  - "ingest"
+
+# Security settings (for production use)
+elasticsearch_security_enabled: true
+elasticsearch_security_auto_configuration: false
+
+# Discovery settings
+elasticsearch_discovery_seed_hosts: []
+elasticsearch_initial_master_nodes: []
+
+# Index settings for cold nodes
+elasticsearch_index_settings:
+  number_of_shards: 1
+  number_of_replicas: 0
+  refresh_interval: "30s"
+
+# Cold node specific settings
+elasticsearch_cold_node_settings:
+  # Allocate indices to cold nodes based on age
+  allocation_awareness_attributes: "node_tier"
+  # Reduce resource usage for cold storage
+  search_throttled: true
+  # Compression for cold storage
+  index_codec: "best_compression"
+
+# System settings
+elasticsearch_system_settings:
+  vm_max_map_count: 262144
+  fs_file_max: 65536
+  memlock_limit: "unlimited"
+
+# Bootstrap settings
+elasticsearch_bootstrap_memory_lock: true
+
+# Logging configuration
+elasticsearch_log_level: "INFO"
+
+# Firewall ports to open
+elasticsearch_firewall_ports:
+  - "{{ elasticsearch_http_port }}/tcp"
+  - "{{ elasticsearch_transport_port }}/tcp"
+
+# Package dependencies
+elasticsearch_dependencies:
+  - java-11-amazon-corretto
+  - wget
+  - curl
+
+# SSL/TLS configuration (for production)
+elasticsearch_ssl_enabled: false
+elasticsearch_ssl_certificate_path: ""
+elasticsearch_ssl_private_key_path: ""
+elasticsearch_ssl_ca_path: ""

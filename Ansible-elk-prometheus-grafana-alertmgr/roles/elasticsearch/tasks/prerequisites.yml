@@ -1,0 +1,63 @@
+---
+# Prerequisites and validation tasks for Elasticsearch
+
+- name: Check system memory
+  shell: free -m | grep Mem | awk '{print $2}'
+  register: system_memory
+  changed_when: false
+
+- name: Validate minimum memory requirement (2GB)
+  assert:
+    that:
+      - system_memory.stdout | int >= elasticsearch_min_memory_mb | default(2048)
+    fail_msg: "System has {{ system_memory.stdout }}MB RAM. Elasticsearch requires at least {{ elasticsearch_min_memory_mb | default(2048) }}MB RAM"
+    success_msg: "Memory check passed: {{ system_memory.stdout }}MB available"
+
+- name: Check available disk space
+  shell: df -BG {{ elasticsearch_data_dir | default('/var/lib/elasticsearch') | dirname }} | tail -1 | awk '{print $4}' | sed 's/G//'
+  register: disk_space
+  changed_when: false
+
+- name: Validate minimum disk space (10GB)
+  assert:
+    that:
+      - disk_space.stdout | int >= elasticsearch_min_disk_gb | default(10)
+    fail_msg: "Only {{ disk_space.stdout }}GB available. Elasticsearch requires at least {{ elasticsearch_min_disk_gb | default(10) }}GB disk space"
+    success_msg: "Disk space check passed: {{ disk_space.stdout }}GB available"
+
+- name: Check if required ports are available
+  wait_for:
+    port: "{{ item }}"
+    state: stopped
+    timeout: 1
+  loop:
+    - 9200  # HTTP
+    - 9300  # Transport
+  ignore_errors: true
+  register: port_check
+
+- name: Display port availability
+  debug:
+    msg: "Port {{ item.item }} is {{ 'AVAILABLE' if item.failed else 'IN USE' }}"
+  loop: "{{ port_check.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: Check kernel parameters
+  shell: sysctl -n vm.max_map_count
+  register: max_map_count
+  changed_when: false
+
+- name: Display current vm.max_map_count
+  debug:
+    msg: "Current vm.max_map_count: {{ max_map_count.stdout }} (Required: 262144)"
+
+- name: Check if firewalld is running
+  shell: systemctl is-active firewalld
+  register: firewalld_status
+  failed_when: false
+  changed_when: false
+
+- name: Display firewall status
+  debug:
+    msg: "Firewalld is {{ firewalld_status.stdout }}"

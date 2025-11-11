@@ -1,0 +1,56 @@
+---
+# Remote host setup and prerequisites
+# These tasks prepare the remote host for Ansible execution
+
+- name: Check Python version on remote host
+  raw: python3 --version 2>&1 || echo "Python3 not found"
+  register: python_version_check
+  changed_when: false
+
+- name: Display current Python version
+  debug:
+    msg: "{{ python_version_check.stdout_lines }}"
+
+- name: Check if Python 3.8+ is available
+  raw: python3.8 --version 2>&1 || python3.9 --version 2>&1 || python3.11 --version 2>&1 || echo "No suitable Python version found"
+  register: python38_check
+  changed_when: false
+
+- name: Install Python 3.8 if not present (Amazon Linux 2)
+  raw: |
+    if ! command -v python3.8 &> /dev/null; then
+      sudo amazon-linux-extras install python3.8 -y
+    else
+      echo "Python 3.8 already installed"
+    fi
+  register: python38_install
+  changed_when: "'already installed' not in python38_install.stdout"
+  when: "'No suitable Python version' in python38_check.stdout or 'not found' in python38_check.stdout"
+
+- name: Verify Python 3.8 installation
+  raw: python3.8 --version
+  register: python38_verify
+  changed_when: false
+
+- name: Display Python 3.8 version
+  debug:
+    msg: "Python 3.8 installed successfully: {{ python38_verify.stdout }}"
+
+- name: Ensure required system packages are present
+  raw: |
+    sudo yum install -y \
+      which \
+      tar \
+      gzip \
+      unzip
+  register: system_packages
+  changed_when: "'already installed' not in system_packages.stdout and 'Nothing to do' not in system_packages.stdout"
+
+- name: Check if SELinux is enforcing
+  raw: getenforce 2>/dev/null || echo "SELinux not available"
+  register: selinux_status
+  changed_when: false
+
+- name: Display SELinux status
+  debug:
+    msg: "SELinux status: {{ selinux_status.stdout }}"

@@ -1,0 +1,41 @@
+# Python Virtual Environments
+ansible-venv/
+venv/
+env/
+ENV/
+*.pyc
+__pycache__/
+
+# Ansible
+*.retry
+.ansible/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+*.log
+
+# SSH Keys (if any accidentally placed here)
+*.pem
+*.key
+id_rsa*
+
+# Environment-specific
+.env
+.env.local
+
+# Ansible vault password files
+.vault_pass
+vault_pass.txt
