@@ -44,12 +44,22 @@ keyed_groups:
     prefix: az
     separator: "_"
 
-# Conditional groups for cold nodes
+# Conditional groups for elasticsearch nodes
 conditional_groups:
+  # Hot nodes group - instances with application=monitoring AND name contains 'hot'
+  elasticsearch_hot_nodes: >-
+    (tags.application == 'monitoring') and 
+    ('hot' in (tags.Name | default('')))
+    
   # Cold nodes group - instances with application=monitoring AND name contains 'cold'
   elasticsearch_cold_nodes: >-
     (tags.application == 'monitoring') and 
-    ('cold' in tags.Name|default('')|lower)
+    ('cold' in (tags.Name | default('')))
+  
+  # All elasticsearch nodes (hot + cold)
+  elasticsearch_nodes: >-
+    (tags.application == 'monitoring') and 
+    (('hot' in (tags.Name | default(''))) or ('cold' in (tags.Name | default(''))))
   
   # All monitoring nodes
   monitoring_nodes: >-

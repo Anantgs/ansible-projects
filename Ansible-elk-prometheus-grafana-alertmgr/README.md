@@ -1,48 +1,92 @@
-# Elasticsearch Cold Storage Deployment with Ansible
+# Elasticsearch Hot/Cold Cluster Ansible Module# Elasticsearch Cold Storage Deployment with Ansible
 
-This project provides a comprehensive Ansible automation solution for deploying Elasticsearch cold storage nodes on AWS EC2 instances. It uses dynamic inventory to automatically discover and configure instances based on tags.
 
-## 🏗️ Architecture Overview
 
-- **Dynamic Inventory**: Automatically discovers EC2 instances with `application=monitoring` tag and `cold` in the name
-- **Cold Storage Optimization**: Configured specifically for long-term data retention with compression
-- **Production Ready**: Security-enabled, monitoring-ready, and scalable configuration
+🚀 **Automated deployment of 2-node Elasticsearch hot/cold cluster using Terraform node names**This project provides a comprehensive Ansible automation solution for deploying Elasticsearch cold storage nodes on AWS EC2 instances. It uses dynamic inventory to automatically discover and configure instances based on tags.
 
-## 📋 Prerequisites
 
-### System Requirements
+
+## 📚 Documentation## 🏗️ Architecture Overview
+
+
+
+| Document | Description |- **Dynamic Inventory**: Automatically discovers EC2 instances with `application=monitoring` tag and `cold` in the name
+
+|----------|-------------|- **Cold Storage Optimization**: Configured specifically for long-term data retention with compression
+
+| [01-HOW-TO-RUN.md](01-HOW-TO-RUN.md) | **Quick start guide and command reference** |- **Production Ready**: Security-enabled, monitoring-ready, and scalable configuration
+
+| [02-TROUBLESHOOTING.md](02-TROUBLESHOOTING.md) | **Common issues and solutions** |  
+
+| [03-HOW-IT-WORKS.md](03-HOW-IT-WORKS.md) | **Technical architecture and internals** |## 📋 Prerequisites
+
+
+
+## ⚡ Quick Start### System Requirements
+
 - Ansible 2.14+ installed on control machine
-- Python 3.8+ with boto3 library
-- AWS CLI configured with appropriate permissions
-- SSH access to target EC2 instances
 
-### AWS Permissions Required
-The control machine needs the following AWS IAM permissions:
-```json
-{
-    "Version": "2012-10-17",
-    "Statement": [
-        {
-            "Effect": "Allow",
-            "Action": [
-                "ec2:DescribeInstances",
-                "ec2:DescribeInstanceStatus",
-                "ec2:DescribeTags"
-            ],
-            "Resource": "*"
-        }
-    ]
-}
+```bash- Python 3.8+ with boto3 library
+
+# Deploy complete cluster- AWS CLI configured with appropriate permissions
+
+ansible-playbook deploy-elasticsearch-fixed.yml -i inventory/aws_ec2.yml -e ansible_python_interpreter=/usr/bin/python3.8- SSH access to target EC2 instances
+
 ```
 
-### EC2 Instance Requirements
-- **Minimum Resources**: 2 vCPUs, 4GB RAM, 50GB storage
-- **Recommended**: 4+ vCPUs, 8GB+ RAM, 100GB+ storage
-- **OS**: Amazon Linux 2, CentOS 7/8, RHEL 7/8, or Ubuntu 18.04+
-- **Tags**: Must have `application=monitoring` and name containing `cold`
+### AWS Permissions Required
 
-## 🚀 Quick Start
+## 🎯 What This Module DoesThe control machine needs the following AWS IAM permissions:
 
+```json
+
+- ✅ **Auto-discovers** EC2 instances via Terraform tags{
+
+- ✅ **Assigns roles** based on node names (hot-node-0 = master)    "Version": "2012-10-17",
+
+- ✅ **Installs** Java 11 + Elasticsearch 8.12.0    "Statement": [
+
+- ✅ **Configures** hot/cold data tiers automatically        {
+
+- ✅ **Forms cluster** with proper master election            "Effect": "Allow",
+
+- ✅ **Validates** deployment success            "Action": [
+
+                "ec2:DescribeInstances",
+
+## 📋 Prerequisites                "ec2:DescribeInstanceStatus",
+
+                "ec2:DescribeTags"
+
+- AWS EC2 instances with names: `staging-elk-hot-node-0`, `staging-elk-cold-node-0`            ],
+
+- Python 3.8 on target instances            "Resource": "*"
+
+- SSM connectivity configured        }
+
+- Security groups allowing ports 9200, 9300    ]
+
+}
+
+## 🎉 Expected Result```
+
+
+
+```### EC2 Instance Requirements
+
+Cluster: monitoring-cluster | Status: GREEN | Nodes: 2- **Minimum Resources**: 2 vCPUs, 4GB RAM, 50GB storage
+
+- staging-elk-hot-node-0: Master + Hot data storage- **Recommended**: 4+ vCPUs, 8GB+ RAM, 100GB+ storage
+
+- staging-elk-cold-node-0: Cold data storage- **OS**: Amazon Linux 2, CentOS 7/8, RHEL 7/8, or Ubuntu 18.04+
+
+```- **Tags**: Must have `application=monitoring` and name containing `cold`
+
+
+
+---## 🚀 Quick Start
+
+**Start with [01-HOW-TO-RUN.md](01-HOW-TO-RUN.md) for detailed instructions** 📖
 ### 1. Clone and Setup
 ```bash
 cd Ansible-elk-prometheus-grafana-alertmgr

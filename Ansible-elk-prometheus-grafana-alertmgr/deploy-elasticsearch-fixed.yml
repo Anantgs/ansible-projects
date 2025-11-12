@@ -1,0 +1,192 @@
+---
+- name: Deploy Elasticsearch Hot/Cold Cluster
+  hosts: app_monitoring
+  become: yes
+  gather_facts: yes
+  vars:
+    elasticsearch_cluster_name: "monitoring-cluster"
+    elasticsearch_version: "8.12.0"
+    elasticsearch_security_enabled: false
+    elasticsearch_ssl_enabled: false
+    elasticsearch_http_port: 9200
+    elasticsearch_transport_port: 9300
+    
+  tasks:
+    - name: Ensure Python 3.8 is available for SSM connectivity
+      shell: |
+        amazon-linux-extras install -y python3.8
+      args:
+        creates: /usr/bin/python3.8
+        
+    - name: Determine node type based on Terraform node name
+      set_fact:
+        node_type: "{{ 'hot' if 'hot' in node_name else 'cold' }}"
+        is_master_node: "{{ 'hot-node-0' in node_name }}"
+        
+    - name: Set node-specific variables using Terraform node names
+      set_fact:
+        elasticsearch_node_name: "{{ node_name }}"
+        elasticsearch_node_roles: >-
+          {{
+            ['master', 'data_hot', 'data_content', 'ingest'] if is_master_node
+            else ['data_hot', 'data_content', 'ingest'] if node_type == 'hot'
+            else ['data_cold', 'ingest']
+          }}
+        elasticsearch_heap_size: "{{ '1g' if node_type == 'hot' else '1g' }}"
+        
+    - name: Set cluster discovery configuration with hot-node-0 as initial master
+      set_fact:
+        elasticsearch_discovery_seed_hosts: "{{ groups['app_monitoring'] | map('extract', hostvars, 'ansible_default_ipv4') | map(attribute='address') | list }}"
+        elasticsearch_initial_master_nodes: >-
+          {{
+            groups['app_monitoring'] 
+            | map('extract', hostvars, 'node_name') 
+            | list 
+            | select('search', 'hot-node-0') 
+            | list
+          }}
+      
+    - name: Install Java 11 using shell command
+      shell: |
+        yum install -y java-11-amazon-corretto-headless
+      args:
+        creates: /usr/bin/java
+        
+    - name: Verify Java installation
+      command: java -version
+      register: java_version
+      
+    - name: Display Java version
+      debug:
+        msg: "{{ java_version.stderr_lines }}"
+        
+    - name: Import Elasticsearch GPG key
+      shell: |
+        rpm --import https://artifacts.elastic.co/GPG-KEY-elasticsearch
+      args:
+        creates: /etc/pki/rpm-gpg/GPG-KEY-elasticsearch
+        
+    - name: Add Elasticsearch repository
+      copy:
+        dest: /etc/yum.repos.d/elasticsearch.repo
+        content: |
+          [elasticsearch]
+          name=Elasticsearch repository for 8.x packages
+          baseurl=https://artifacts.elastic.co/packages/8.x/yum
+          gpgcheck=1
+          gpgkey=https://artifacts.elastic.co/GPG-KEY-elasticsearch
+          enabled=1
+          autorefresh=1
+          type=rpm-md
+        mode: '0644'
+        
+    - name: Install Elasticsearch using shell command
+      shell: |
+        yum install -y elasticsearch
+      args:
+        creates: /usr/share/elasticsearch/bin/elasticsearch
+        
+    - name: Create elasticsearch configuration directory
+      file:
+        path: /etc/elasticsearch
+        state: directory
+        owner: elasticsearch
+        group: elasticsearch
+        mode: '0750'
+        
+    - name: Generate Elasticsearch configuration
+      template:
+        src: elasticsearch-simple.yml.j2
+        dest: /etc/elasticsearch/elasticsearch.yml
+        owner: elasticsearch
+        group: elasticsearch
+        mode: '0640'
+      notify: restart elasticsearch
+      
+    - name: Create JVM options directory
+      file:
+        path: /etc/elasticsearch/jvm.options.d
+        state: directory
+        owner: elasticsearch
+        group: elasticsearch
+        mode: '0750'
+      
+    - name: Set JVM heap size
+      copy:
+        dest: /etc/elasticsearch/jvm.options.d/heap.options
+        content: |
+          -Xms{{ elasticsearch_heap_size }}
+          -Xmx{{ elasticsearch_heap_size }}
+        owner: elasticsearch
+        group: elasticsearch
+        mode: '0640'
+      notify: restart elasticsearch
+      
+    - name: Create systemd override directory
+      file:
+        path: /etc/systemd/system/elasticsearch.service.d
+        state: directory
+        mode: '0755'
+        
+    - name: Configure systemd limits for elasticsearch
+      copy:
+        dest: /etc/systemd/system/elasticsearch.service.d/override.conf
+        content: |
+          [Service]
+          LimitMEMLOCK=infinity
+          LimitNOFILE=65535
+        owner: root
+        group: root
+        mode: '0644'
+      notify:
+        - reload systemd
+        - restart elasticsearch
+      
+    - name: Enable and start Elasticsearch service
+      systemd:
+        name: elasticsearch
+        enabled: yes
+        state: started
+        daemon_reload: yes
+        
+    - name: Wait for Elasticsearch to start
+      wait_for:
+        port: "{{ elasticsearch_http_port }}"
+        host: "{{ ansible_default_ipv4.address }}"
+        delay: 30
+        timeout: 300
+        
+    - name: Check Elasticsearch health
+      uri:
+        url: "http://{{ ansible_default_ipv4.address }}:{{ elasticsearch_http_port }}/_cluster/health"
+        method: GET
+        return_content: yes
+      register: cluster_health
+      retries: 5
+      delay: 10
+      until: cluster_health.status == 200
+      
+    - name: Display cluster health
+      debug:
+        msg: "Cluster Health: {{ cluster_health.json }}"
+        
+    - name: Get cluster nodes information
+      uri:
+        url: "http://{{ ansible_default_ipv4.address }}:{{ elasticsearch_http_port }}/_cat/nodes?v"
+        method: GET
+        return_content: yes
+      register: cluster_nodes
+      
+    - name: Display cluster nodes
+      debug:
+        msg: "{{ cluster_nodes.content.split('\n') }}"
+        
+  handlers:
+    - name: reload systemd
+      systemd:
+        daemon_reload: yes
+        
+    - name: restart elasticsearch
+      systemd:
+        name: elasticsearch
+        state: restarted

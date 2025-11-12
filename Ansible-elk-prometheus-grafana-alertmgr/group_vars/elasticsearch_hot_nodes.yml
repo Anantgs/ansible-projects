@@ -1,0 +1,123 @@
+---
+# Group variables for Elasticsearch hot storage nodes
+# These variables apply to all hosts in the elasticsearch_hot_nodes group
+
+# Elasticsearch version and installation
+elasticsearch_version: "8.11.0"
+elasticsearch_install_method: "package"
+
+# Cluster configuration
+elasticsearch_cluster_name: "monitoring-cluster"
+
+# Node configuration for hot storage
+elasticsearch_node_roles:
+  - "master"      # Master-eligible for cluster coordination
+  - "data_hot"    # Hot tier data storage
+  - "data_content" # Content tier for active indexing
+  - "ingest"      # Ingest pipeline support
+
+# Memory and performance settings optimized for hot storage
+# Hot nodes need more heap for active indexing and searching
+elasticsearch_heap_size: "{{ (ansible_memtotal_mb * 0.6) | int }}m"
+
+# Network settings
+elasticsearch_network_host: "{{ ansible_default_ipv4.address }}"
+elasticsearch_http_port: 9200
+elasticsearch_transport_port: 9300
+
+# Hot storage specific settings
+elasticsearch_hot_node_settings:
+  allocation_awareness_attributes: "node_tier"
+  search_throttled: false  # No throttling for hot nodes
+  index_codec: "default"   # Default compression for better performance
+
+# Index settings optimized for hot storage
+elasticsearch_index_settings:
+  number_of_shards: 1
+  number_of_replicas: 1    # Hot nodes can have replicas
+  refresh_interval: "1s"   # Fast refresh for real-time data
+  codec: "default"         # Default compression
+
+# System resource limits for hot nodes
+elasticsearch_system_settings:
+  vm_max_map_count: 262144
+  fs_file_max: 65536
+  memlock_limit: "unlimited"
+
+# Security configuration
+elasticsearch_security_enabled: true
+elasticsearch_security_auto_configuration: false
+
+# SSL settings
+elasticsearch_ssl_enabled: false  # HTTP SSL disabled for development
+elasticsearch_ssl_keystore_password: ""
+
+# Logging configuration (more verbose for hot nodes)
+elasticsearch_log_level: "INFO"
+
+# Discovery settings (will be populated by playbook)
+elasticsearch_discovery_seed_hosts: []
+elasticsearch_initial_master_nodes: []
+
+# Service configuration
+elasticsearch_service_state: "started"
+elasticsearch_service_enabled: true
+
+# Firewall configuration
+elasticsearch_firewall_ports:
+  - "9200/tcp"
+  - "9300/tcp"
+
+# Package dependencies
+elasticsearch_dependencies:
+  - java-11-openjdk
+  - wget
+  - curl
+  - htop
+  - iotop
+
+# Hot storage specific JVM settings
+elasticsearch_jvm_options:
+  - "-Xms{{ elasticsearch_heap_size }}"
+  - "-Xmx{{ elasticsearch_heap_size }}"
+  - "-XX:+UseG1GC"
+  - "-XX:MaxGCPauseMillis=200"  # Lower pause for hot nodes
+  - "-XX:+HeapDumpOnOutOfMemoryError"
+  - "-XX:HeapDumpPath={{ elasticsearch_data_dir }}"
+
+# Index lifecycle management settings for hot storage
+elasticsearch_ilm_policies:
+  hot_storage_policy:
+    policy:
+      phases:
+        hot:
+          actions:
+            rollover:
+              max_size: "10gb"   # Smaller rollover for hot data
+              max_age: "1d"      # Daily rollover
+        warm:
+          min_age: "1d"
+          actions:
+            allocate:
+              number_of_replicas: 0
+        cold:
+          min_age: "7d"
+          actions:
+            allocate:
+              require:
+                node_tier: "cold"
+
+# Monitoring and alerting thresholds for hot nodes
+elasticsearch_monitoring:
+  disk_watermark_low: "85%"
+  disk_watermark_high: "90%"
+  disk_watermark_flood_stage: "95%"
+  
+# Thread pool settings for hot nodes
+elasticsearch_thread_pools:
+  write:
+    size: "{{ ansible_processor_vcpus }}"
+    queue_size: 200
+  search:
+    size: "{{ (ansible_processor_vcpus * 1.5) | int }}"
+    queue_size: 1000

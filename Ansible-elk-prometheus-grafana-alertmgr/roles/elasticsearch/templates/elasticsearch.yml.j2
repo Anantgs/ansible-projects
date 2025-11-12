@@ -24,7 +24,7 @@ node.name: {{ elasticsearch_node_name }}
 #
 # Add custom attributes to the node:
 #
-node.attr.node_tier: cold
+node.attr.node_tier: {{ elasticsearch_node_role | default('data') }}
 node.attr.rack_id: {{ ec2_availability_zone | default('unknown') }}
 node.attr.instance_type: {{ ec2_instance_type | default('unknown') }}
 #
