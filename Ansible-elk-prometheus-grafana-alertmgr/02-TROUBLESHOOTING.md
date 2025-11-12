@@ -29,13 +29,16 @@ fatal: [12.0.1.xx]: FAILED! => {"msg": "sh: /usr/bin/python3.8: No such file or 
 ```
 
 **Solution:**
+This should be automatically handled by the playbook, but if it fails:
 ```bash
-# Install Python 3.8 on target instances
+# Manual Python 3.8 installation
 ansible app_monitoring -m raw -a 'sudo amazon-linux-extras install -y python3.8' -i inventory/aws_ec2.yml
 
 # Verify installation
 ansible app_monitoring -m raw -a 'python3.8 --version' -i inventory/aws_ec2.yml
 ```
+
+**Note:** The main deployment playbook now automatically installs Python 3.8/3.9 at the beginning.
 
 ### 3. SSM Connectivity Issues
 
@@ -199,13 +202,48 @@ ansible-playbook deploy-elasticsearch-fixed.yml -i inventory/aws_ec2.yml -e ansi
 ansible app_monitoring -m shell -a 'sudo tar -czf /tmp/elasticsearch-logs.tar.gz /var/log/elasticsearch/' -i inventory/aws_ec2.yml -e ansible_python_interpreter=/usr/bin/python3.8
 ```
 
+### 6. Kibana Issues (Hot Nodes Only)
+
+#### Problem: Kibana not accessible on port 5601
+```
+curl: (7) Failed to connect to 12.0.1.4:5601: Connection refused
+```
+
+**Solution:**
+```bash
+# Check if Kibana is installed on hot nodes
+ansible app_monitoring -m shell -a 'rpm -qa | grep kibana' -i inventory/aws_ec2.yml --limit "*hot*"
+
+# Check Kibana service status
+ansible app_monitoring -m shell -a 'sudo systemctl status kibana' -i inventory/aws_ec2.yml --limit "*hot*"
+
+# Restart Kibana service
+ansible app_monitoring -m shell -a 'sudo systemctl restart kibana' -i inventory/aws_ec2.yml --limit "*hot*"
+
+# Check Kibana logs
+ansible app_monitoring -m shell -a 'sudo tail -f /var/log/kibana/kibana.log' -i inventory/aws_ec2.yml --limit "*hot*"
+```
+
+#### Problem: Kibana installed on cold nodes (should not happen)
+**Expected:** Kibana should only be installed on nodes with "hot" in their name.
+
+**Verification:**
+```bash
+# Verify Kibana is only on hot nodes
+ansible app_monitoring -m shell -a 'which kibana || echo "Not installed"' -i inventory/aws_ec2.yml
+```
+
 ## ⚡ Quick Fixes
 
 ### Most Common Fix
 ```bash
 # 90% of issues are resolved by this sequence:
-ansible app_monitoring -m shell -a 'sudo systemctl stop elasticsearch && sudo rm -rf /var/lib/elasticsearch/* && sudo systemctl start elasticsearch' -i inventory/aws_ec2.yml -e ansible_python_interpreter=/usr/bin/python3.8
+ansible app_monitoring -m shell -a 'sudo systemctl stop elasticsearch && sudo rm -rf /var/lib/elasticsearch/* && sudo systemctl start elasticsearch' -i inventory/aws_ec2.yml
+
+# For Kibana issues on hot nodes:
+ansible app_monitoring -m shell -a 'sudo systemctl restart kibana' -i inventory/aws_ec2.yml --limit "*hot*"
 
 # Wait 60 seconds then check:
-curl -s http://12.0.1.46:9200/_cluster/health
+curl -s http://localhost:9200/_cluster/health
+curl -s http://localhost:5601/api/status  # Only on hot nodes
 ```

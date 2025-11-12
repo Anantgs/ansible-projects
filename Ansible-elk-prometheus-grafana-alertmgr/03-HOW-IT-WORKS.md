@@ -30,7 +30,7 @@ ansible-projects/Ansible-elk-prometheus-grafana-alertmgr/
 3. **Role Assignment**: Determines node roles based on naming convention
 
 ### Phase 2: Prerequisites Installation
-1. **Python Setup**: Ensures Python 3.8 is available for SSM connectivity
+1. **Python Setup**: Installs Python 3.8 (required) and 3.9 (if available) for SSM connectivity
 2. **Java Installation**: Installs Amazon Corretto JDK 11
 3. **Repository Setup**: Adds Elasticsearch 8.x repository and GPG keys
 
@@ -48,6 +48,12 @@ ansible-projects/Ansible-elk-prometheus-grafana-alertmgr/
 1. **Service Startup**: Enables and starts Elasticsearch services
 2. **Discovery Process**: Nodes discover each other using seed hosts
 3. **Master Election**: Hot-node-0 becomes the cluster master
+
+### Phase 6: Kibana Installation (Hot Nodes Only)
+1. **Conditional Installation**: Installs Kibana 8.12.0 only on nodes containing "hot" in their name
+2. **Configuration Setup**: Generates Kibana configuration optimized for hot node operations
+3. **Service Management**: Enables and starts Kibana service
+4. **Health Verification**: Confirms Kibana API accessibility on port 5601
 4. **Health Verification**: Validates cluster formation and node roles
 
 ## 🎯 Node Role Assignment Logic
@@ -102,6 +108,35 @@ xpack.security.enabled: false
 xpack.security.http.ssl.enabled: false
 xpack.security.transport.ssl.enabled: false
 ```
+
+## 📊 Kibana Integration (Hot Nodes Only)
+
+### Installation Logic
+```yaml
+# Kibana is only installed when node name contains "hot"
+when: "'hot' in node_name"
+```
+
+### Kibana Configuration Template
+```yaml
+# Basic Settings
+server.port: 5601
+server.host: "0.0.0.0"
+server.name: "{{ inventory_hostname }}"
+
+# Elasticsearch Integration
+elasticsearch.hosts: ["http://{{ ansible_default_ipv4.address }}:{{ elasticsearch_http_port }}"]
+
+# Hot Node Optimization
+kibana.index: ".kibana-{{ node_type }}"  # Creates .kibana-hot index
+path.data: /var/lib/kibana
+```
+
+### Why Only Hot Nodes?
+- **Performance**: Hot nodes have faster storage and better performance for UI operations
+- **Data Access**: Kibana primarily visualizes recent data (stored on hot nodes)
+- **Resource Efficiency**: Avoids redundant Kibana installations on cold storage nodes
+- **Architecture Clarity**: Single point of access for data visualization
 
 ## 🔧 Dynamic Inventory Mechanism
 

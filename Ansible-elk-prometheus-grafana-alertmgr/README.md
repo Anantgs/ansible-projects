@@ -1,81 +1,285 @@
-# Elasticsearch Hot/Cold Cluster Ansible Module# Elasticsearch Cold Storage Deployment with Ansible
+# 🔍 Elasticsearch Hot/Cold Cluster Deployment# Elasticsearch Hot/Cold Cluster Ansible Module# Elasticsearch Hot/Cold Cluster Ansible Module# Elasticsearch Cold Storage Deployment with Ansible
 
 
 
-🚀 **Automated deployment of 2-node Elasticsearch hot/cold cluster using Terraform node names**This project provides a comprehensive Ansible automation solution for deploying Elasticsearch cold storage nodes on AWS EC2 instances. It uses dynamic inventory to automatically discover and configure instances based on tags.
+**Automated Elasticsearch deployment using Ansible with hot/cold architecture support**
 
 
 
-## 📚 Documentation## 🏗️ Architecture Overview
+![Elasticsearch](https://img.shields.io/badge/Elasticsearch-005571?style=for-the-badge&logo=elasticsearch)🚀 **Automated deployment of 2-node Elasticsearch hot/cold cluster using Terraform node names**
+
+![Ansible](https://img.shields.io/badge/ansible-%231A1918.svg?style=for-the-badge&logo=ansible&logoColor=white)
+
+![AWS](https://img.shields.io/badge/AWS-%23FF9900.svg?style=for-the-badge&logo=amazon-aws&logoColor=white)
 
 
 
-| Document | Description |- **Dynamic Inventory**: Automatically discovers EC2 instances with `application=monitoring` tag and `cold` in the name
-
-|----------|-------------|- **Cold Storage Optimization**: Configured specifically for long-term data retention with compression
-
-| [01-HOW-TO-RUN.md](01-HOW-TO-RUN.md) | **Quick start guide and command reference** |- **Production Ready**: Security-enabled, monitoring-ready, and scalable configuration
-
-| [02-TROUBLESHOOTING.md](02-TROUBLESHOOTING.md) | **Common issues and solutions** |  
-
-| [03-HOW-IT-WORKS.md](03-HOW-IT-WORKS.md) | **Technical architecture and internals** |## 📋 Prerequisites
+## 📚 Documentation## 📚 Documentation🚀 **Automated deployment of 2-node Elasticsearch hot/cold cluster using Terraform node names**This project provides a comprehensive Ansible automation solution for deploying Elasticsearch cold storage nodes on AWS EC2 instances. It uses dynamic inventory to automatically discover and configure instances based on tags.
 
 
 
-## ⚡ Quick Start### System Requirements
+| Document | Description |
 
-- Ansible 2.14+ installed on control machine
+|----------|-------------|
 
-```bash- Python 3.8+ with boto3 library
+| [01-HOW-TO-RUN.md](01-HOW-TO-RUN.md) | **Quick start guide and command reference** || Document | Description |
 
-# Deploy complete cluster- AWS CLI configured with appropriate permissions
+| [02-TROUBLESHOOTING.md](02-TROUBLESHOOTING.md) | **Common issues and solutions** |
 
-ansible-playbook deploy-elasticsearch-fixed.yml -i inventory/aws_ec2.yml -e ansible_python_interpreter=/usr/bin/python3.8- SSH access to target EC2 instances
+| [03-HOW-IT-WORKS.md](03-HOW-IT-WORKS.md) | **Technical architecture and internals** ||----------|-------------|
+
+
+
+## ⚡ Quick Start| [01-HOW-TO-RUN.md](01-HOW-TO-RUN.md) | **Quick start guide and command reference** |## 📚 Documentation## 🏗️ Architecture Overview
+
+
+
+### 🐧 WSL Deployment (Recommended for Windows)| [02-TROUBLESHOOTING.md](02-TROUBLESHOOTING.md) | **Common issues and solutions** |  
+
+
+
+**Option 1: PowerShell One-liner (from Windows)**| [03-HOW-IT-WORKS.md](03-HOW-IT-WORKS.md) | **Technical architecture and internals** |
+
+```powershell
+
+**Option 1: PowerShell One-liner (from Windows)**
+```powershell
+wsl -e bash -c "cd /mnt/d/ALL-DEVOPS/NOTES/devops-notes-extended/ansible-projects/Ansible-elk-prometheus-grafana-alertmgr && ansible-playbook deploy-elasticsearch-fixed.yml -i inventory/aws_ec2.yml"
+```
+
+**Option 2: WSL Native Commands**
+```bash
+# Switch to WSL
+wsl
+
+# Navigate to project directory
+cd /mnt/d/ALL-DEVOPS/NOTES/devops-notes-extended/ansible-projects/Ansible-elk-prometheus-grafana-alertmgr
+
+# Deploy cluster
+ansible-playbook deploy-elasticsearch-fixed.yml -i inventory/aws_ec2.yml
+```
+
+### 🐧 Linux/MacOS Deployment
+```bash
+# Deploy complete cluster
+ansible-playbook deploy-elasticsearch-fixed.yml -i inventory/aws_ec2.yml
+```
 
 ```
 
+## ⚡ Quick Start| Document | Description |- **Dynamic Inventory**: Automatically discovers EC2 instances with `application=monitoring` tag and `cold` in the name
+
+**Option 2: WSL Native Commands**
+
+```bash
+
+# Switch to WSL
+
+wsl```bash|----------|-------------|- **Cold Storage Optimization**: Configured specifically for long-term data retention with compression
+
+
+
+# Navigate to project directory# Deploy complete cluster
+
+cd /mnt/d/ALL-DEVOPS/NOTES/devops-notes-extended/ansible-projects/Ansible-elk-prometheus-grafana-alertmgr
+
+ansible-playbook deploy-elasticsearch-fixed.yml -i inventory/aws_ec2.yml -e ansible_python_interpreter=/usr/bin/python3.8| [01-HOW-TO-RUN.md](01-HOW-TO-RUN.md) | **Quick start guide and command reference** |- **Production Ready**: Security-enabled, monitoring-ready, and scalable configuration
+
+# Deploy cluster
+
+ansible-playbook deploy-elasticsearch-fixed.yml -i inventory/aws_ec2.yml -e ansible_python_interpreter=/usr/bin/python3.8```
+
+```
+
+| [02-TROUBLESHOOTING.md](02-TROUBLESHOOTING.md) | **Common issues and solutions** |  
+
+### 🐧 Linux/MacOS Deployment
+
+```bash## 🎯 What This Module Does
+
+# Deploy complete cluster
+
+ansible-playbook deploy-elasticsearch-fixed.yml -i inventory/aws_ec2.yml -e ansible_python_interpreter=/usr/bin/python3.8| [03-HOW-IT-WORKS.md](03-HOW-IT-WORKS.md) | **Technical architecture and internals** |## 📋 Prerequisites
+
+```
+
+- ✅ **Auto-discovers** EC2 instances via Terraform tags
+
+## 🎯 What This Module Does
+
+- ✅ **Installs Python** 3.8/3.9 for SSM connectivity
+
+- **Terraform Integration**: Uses `node_name` variable for intelligent node role assignment
+
+- **Smart Node Roles**: Hot nodes (`hot-0`, `hot-1`) and Cold nodes (`cold-0`, `cold-1`) automatically configured- ✅ **Assigns roles** based on node names (hot-node-0 = master)
+
+- **Dynamic Inventory**: Automatically discovers EC2 instances with `application=monitoring` tag
+
+- **Python Auto-Install**: Installs Python 3.8/3.9 for SSM connectivity- ✅ **Installs** Java 11 + Elasticsearch 8.12.0## ⚡ Quick Start### System Requirements
+
+- **Cold Storage Optimization**: Configured specifically for long-term data retention with compression
+
+- **Production Ready**: Security-enabled, monitoring-ready, and scalable configuration- ✅ **Configures** hot/cold data tiers automatically
+
+
+
+## 🏗️ Architecture Overview- ✅ **Forms cluster** with proper master election- Ansible 2.14+ installed on control machine
+
+
+
+```- ✅ **Validates** deployment success
+
+┌─────────────────┐    ┌─────────────────┐
+
+│   Hot Nodes     │    │   Cold Nodes    │```bash- Python 3.8+ with boto3 library
+
+│   (hot-0,1,2)   │    │  (cold-0,1,2)   │
+
+├─────────────────┤    ├─────────────────┤## 📋 Prerequisites
+
+│ • Fast SSD      │    │ • Larger HDD    │
+
+│ • Recent data   │    │ • Archive data  │# Deploy complete cluster- AWS CLI configured with appropriate permissions
+
+│ • High IOPS     │    │ • Compressed    │
+
+│ • Search/Index  │    │ • Long-term     │- AWS EC2 instances with names: `staging-elk-hot-node-0`, `staging-elk-cold-node-0`
+
+└─────────────────┘    └─────────────────┘
+
+```- SSM connectivity configuredansible-playbook deploy-elasticsearch-fixed.yml -i inventory/aws_ec2.yml -e ansible_python_interpreter=/usr/bin/python3.8- SSH access to target EC2 instances
+
+
+
+## 🚀 Key Features- Security groups allowing ports 9200, 9300
+
+
+
+### Intelligent Node Assignment```
+
+- **Hot Nodes**: Nodes with `hot` in Terraform `node_name` → `node.roles: [data_hot, master]`
+
+- **Cold Nodes**: Nodes with `cold` in Terraform `node_name` → `node.roles: [data_cold]`**Note:** Python 3.8/3.9 will be automatically installed by the playbook
+
+- **Master Selection**: First hot node becomes cluster master
+
 ### AWS Permissions Required
 
-## 🎯 What This Module DoesThe control machine needs the following AWS IAM permissions:
+### Automated Setup
 
-```json
+- ✅ Python 3.8/3.9 installation with version detection## 🎉 Expected Result
 
-- ✅ **Auto-discovers** EC2 instances via Terraform tags{
+- ✅ Java OpenJDK installation and configuration
 
-- ✅ **Assigns roles** based on node names (hot-node-0 = master)    "Version": "2012-10-17",
+- ✅ Elasticsearch service setup and configuration## 🎯 What This Module DoesThe control machine needs the following AWS IAM permissions:
 
-- ✅ **Installs** Java 11 + Elasticsearch 8.12.0    "Statement": [
+- ✅ Cluster initialization and health checks
 
-- ✅ **Configures** hot/cold data tiers automatically        {
+- ✅ Security and monitoring readiness```
 
-- ✅ **Forms cluster** with proper master election            "Effect": "Allow",
 
-- ✅ **Validates** deployment success            "Action": [
 
-                "ec2:DescribeInstances",
+### AWS IntegrationCluster: monitoring-cluster | Status: GREEN | Nodes: 2```json
+
+- 🔗 Dynamic inventory with AWS EC2 plugin
+
+- 🏷️ Tag-based instance discovery- staging-elk-hot-node-0: Master + Hot data storage
+
+- 🔐 SSM Session Manager support
+
+- 📊 CloudWatch integration ready- staging-elk-cold-node-0: Cold data storage- ✅ **Auto-discovers** EC2 instances via Terraform tags{
+
+
+
+## 📋 Prerequisites```
+
+
+
+- **Ansible**: 2.9+ with `community.aws` collection- ✅ **Assigns roles** based on node names (hot-node-0 = master)    "Version": "2012-10-17",
+
+- **Python**: 3.8+ with `boto3` library
+
+- **AWS CLI**: Configured with appropriate permissions## 🧪 Testing Python SSM Setup
+
+- **WSL**: For Windows users (Ubuntu/Debian recommended)
+
+- **Target Instances**: EC2 instances tagged with `application=monitoring`- ✅ **Installs** Java 11 + Elasticsearch 8.12.0    "Statement": [
+
+
+
+## 🔧 Configuration```bash
+
+
+
+Key configuration files:# Test Python installation for SSM connectivity- ✅ **Configures** hot/cold data tiers automatically        {
+
+- `deploy-elasticsearch-fixed.yml` - Main playbook
+
+- `inventory/aws_ec2.yml` - Dynamic inventory configurationansible-playbook test-python-ssm.yml -i inventory/aws_ec2.yml
+
+- `ansible.cfg` - Ansible settings
+
+- `templates/elasticsearch.yml.j2` - Elasticsearch configuration template```- ✅ **Forms cluster** with proper master election            "Effect": "Allow",
+
+
+
+## 📊 Verification
+
+
+
+After deployment, verify cluster health:---- ✅ **Validates** deployment success            "Action": [
+
+
+
+```bash**Start with [01-HOW-TO-RUN.md](01-HOW-TO-RUN.md) for detailed instructions** 📖
+
+# Check if all nodes are running                "ec2:DescribeInstances",
+
+curl -X GET "localhost:9200/_cluster/health?pretty"
 
 ## 📋 Prerequisites                "ec2:DescribeInstanceStatus",
 
-                "ec2:DescribeTags"
+# List all nodes and their roles
 
-- AWS EC2 instances with names: `staging-elk-hot-node-0`, `staging-elk-cold-node-0`            ],
-
-- Python 3.8 on target instances            "Resource": "*"
-
-- SSM connectivity configured        }
-
-- Security groups allowing ports 9200, 9300    ]
-
-}
-
-## 🎉 Expected Result```
+curl -X GET "localhost:9200/_cat/nodes?v&h=name,node.role,master"                "ec2:DescribeTags"
 
 
 
-```### EC2 Instance Requirements
+# Check index allocation- AWS EC2 instances with names: `staging-elk-hot-node-0`, `staging-elk-cold-node-0`            ],
 
-Cluster: monitoring-cluster | Status: GREEN | Nodes: 2- **Minimum Resources**: 2 vCPUs, 4GB RAM, 50GB storage
+curl -X GET "localhost:9200/_cat/allocation?v"
 
+```- Python 3.8 on target instances            "Resource": "*"
+
+
+
+Expected output shows hot/cold nodes with appropriate roles and cluster status `green`.- SSM connectivity configured        }
+
+
+
+## 🆘 Support- Security groups allowing ports 9200, 9300    ]
+
+
+
+- 📖 **Getting Started**: See [01-HOW-TO-RUN.md](01-HOW-TO-RUN.md)}
+
+- 🔧 **Issues**: Check [02-TROUBLESHOOTING.md](02-TROUBLESHOOTING.md)
+
+- 🏗️ **Architecture**: Read [03-HOW-IT-WORKS.md](03-HOW-IT-WORKS.md)## 🎉 Expected Result```
+
+
+
+## 📝 License
+
+
+
+This project is part of the DevOps learning materials.```### EC2 Instance Requirements
+
+
+
+---Cluster: monitoring-cluster | Status: GREEN | Nodes: 2- **Minimum Resources**: 2 vCPUs, 4GB RAM, 50GB storage
+
+*Built with ❤️ for DevOps automation*
 - staging-elk-hot-node-0: Master + Hot data storage- **Recommended**: 4+ vCPUs, 8GB+ RAM, 100GB+ storage
 
 - staging-elk-cold-node-0: Cold data storage- **OS**: Amazon Linux 2, CentOS 7/8, RHEL 7/8, or Ubuntu 18.04+

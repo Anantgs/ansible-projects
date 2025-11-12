@@ -2,21 +2,78 @@
 - name: Deploy Elasticsearch Hot/Cold Cluster
   hosts: app_monitoring
   become: yes
-  gather_facts: yes
+  gather_facts: no
   vars:
     elasticsearch_cluster_name: "monitoring-cluster"
     elasticsearch_version: "8.12.0"
+    kibana_version: "8.12.0"
     elasticsearch_security_enabled: false
     elasticsearch_ssl_enabled: false
     elasticsearch_http_port: 9200
     elasticsearch_transport_port: 9300
+    kibana_port: 5601
     
   tasks:
-    - name: Ensure Python 3.8 is available for SSM connectivity
-      shell: |
+    - name: Initial connection test (using default Python)
+      raw: python --version || python3 --version || echo "No Python found"
+      register: initial_python_check
+      changed_when: false
+      
+    - name: Check available Python versions in Amazon Linux Extras
+      raw: amazon-linux-extras list | grep python
+      register: available_python_versions
+      changed_when: false
+      
+    - name: Install Python 3.8 (required for SSM connectivity)
+      raw: |
         amazon-linux-extras install -y python3.8
-      args:
-        creates: /usr/bin/python3.8
+      register: python38_install
+      
+    - name: Install Python 3.9 if available
+      raw: |
+        amazon-linux-extras install -y python3.9
+      register: python39_install
+      failed_when: false
+      when: "'python3.9' in available_python_versions.stdout"
+      
+    - name: Verify Python 3.8 installation
+      raw: /usr/bin/python3.8 --version
+      register: python38_version
+      changed_when: false
+      
+    - name: Verify Python 3.9 installation (if installed)
+      raw: /usr/bin/python3.9 --version
+      register: python39_version
+      changed_when: false
+      failed_when: false
+      when: python39_install is not skipped and python39_install.rc == 0
+      
+    - name: Display installed Python versions
+      debug:
+        msg: |
+          Python versions installed:
+          - Python 3.8: {{ python38_version.stdout }}
+          {% if python39_version is defined and python39_version.stdout is defined %}
+          - Python 3.9: {{ python39_version.stdout }}
+          {% endif %}
+          
+    - name: Set Python interpreter to 3.8 for remaining tasks
+      set_fact:
+        ansible_python_interpreter: /usr/bin/python3.8
+        
+    - name: Gather facts now with Python 3.8
+      setup:
+          
+    - name: Create symbolic links for Python versions
+      file:
+        src: "{{ item.src }}"
+        dest: "{{ item.dest }}"
+        state: link
+        force: yes
+      loop:
+        - { src: '/usr/bin/python3.8', dest: '/usr/bin/python3-ssm' }
+        - { src: '/usr/bin/python3.8', dest: '/usr/local/bin/python3.8' }
+      when: python38_install is succeeded
         
     - name: Determine node type based on Terraform node name
       set_fact:
@@ -180,6 +237,64 @@
     - name: Display cluster nodes
       debug:
         msg: "{{ cluster_nodes.content.split('\n') }}"
+
+    # Kibana Installation (Hot Nodes Only)
+    - name: Install Kibana on hot nodes only
+      raw: |
+        yum install -y kibana-{{ kibana_version }}
+      when: "'hot' in node_name"
+      register: kibana_install
+      
+    - name: Create Kibana configuration directory
+      file:
+        path: /etc/kibana
+        state: directory
+        owner: kibana
+        group: kibana
+        mode: '0755'
+      when: "'hot' in node_name"
+      
+    - name: Generate Kibana configuration
+      template:
+        src: kibana.yml.j2
+        dest: /etc/kibana/kibana.yml
+        owner: kibana
+        group: kibana
+        mode: '0644'
+      when: "'hot' in node_name"
+      notify: restart kibana
+      
+    - name: Create Kibana log directory
+      file:
+        path: /var/log/kibana
+        state: directory
+        owner: kibana
+        group: kibana
+        mode: '0755'
+      when: "'hot' in node_name"
+      
+    - name: Enable and start Kibana service
+      systemd:
+        name: kibana
+        enabled: yes
+        state: started
+        daemon_reload: yes
+      when: "'hot' in node_name"
+      
+    - name: Wait 30 seconds for Kibana to start
+      pause:
+        seconds: 30
+      when: "'hot' in node_name"
+      
+    - name: Check Kibana service status
+      shell: systemctl is-active kibana
+      register: kibana_status
+      when: "'hot' in node_name"
+      
+    - name: Display Kibana status
+      debug:
+        msg: "Kibana service status: {{ kibana_status.stdout }} - Access at http://{{ inventory_hostname }}:5601"
+      when: "'hot' in node_name"
         
   handlers:
     - name: reload systemd
@@ -189,4 +304,9 @@
     - name: restart elasticsearch
       systemd:
         name: elasticsearch
+        state: restarted
+        
+    - name: restart kibana
+      systemd:
+        name: kibana
         state: restarted

@@ -5,9 +5,10 @@
 ### Prerequisites
 - AWS EC2 instances created with Terraform
 - Node names: `staging-elk-hot-node-0` (master) and `staging-elk-cold-node-0` (data)
-- Python 3.8 installed on target instances
 - SSM Session Manager connectivity configured
 - Security groups allowing Elasticsearch ports (9200, 9300)
+
+**Note:** Python 3.8/3.9 will be automatically installed by the playbook for SSM connectivity
 
 ### Step 1: Verify Infrastructure
 ```bash
@@ -22,25 +23,37 @@ ansible-inventory -i inventory/aws_ec2.yml --graph
 
 ### Step 2: Test Connectivity
 ```bash
-# Test basic connectivity
-ansible app_monitoring -m ping -i inventory/aws_ec2.yml -e ansible_python_interpreter=/usr/bin/python3.8
+# Test basic connectivity (Python will be auto-installed if missing)
+ansible app_monitoring -m ping -i inventory/aws_ec2.yml
 
 # Expected: SUCCESS responses from both nodes
 ```
 
 ### Step 3: Run Complete Deployment
 ```bash
-# Single command deployment
-ansible-playbook deploy-elasticsearch-fixed.yml -i inventory/aws_ec2.yml -e ansible_python_interpreter=/usr/bin/python3.8
+# Single command deployment (Python 3.8 will be auto-installed)
+ansible-playbook deploy-elasticsearch-fixed.yml -i inventory/aws_ec2.yml
 ```
 
 ### Step 4: Verify Cluster Health
 ```bash
 # Check cluster status (run from any node)
-ansible 12.0.1.46 -m shell -a 'curl -s http://12.0.1.46:9200/_cluster/health' -i inventory/aws_ec2.yml -e ansible_python_interpreter=/usr/bin/python3.8
+ansible app_monitoring -m shell -a 'curl -s http://localhost:9200/_cluster/health' -i inventory/aws_ec2.yml
 
 # Check node roles
-ansible 12.0.1.46 -m shell -a 'curl -s http://12.0.1.46:9200/_cat/nodes?v' -i inventory/aws_ec2.yml -e ansible_python_interpreter=/usr/bin/python3.8
+ansible app_monitoring -m shell -a 'curl -s http://localhost:9200/_cat/nodes?v' -i inventory/aws_ec2.yml
+
+# Check Kibana status (hot nodes only)
+ansible app_monitoring -m shell -a 'curl -s http://localhost:5601/api/status' -i inventory/aws_ec2.yml --limit "*hot*"
+```
+
+### Step 5: Access Kibana (Hot Nodes Only)
+```bash
+# Get hot node IP for Kibana access
+ansible-inventory -i inventory/aws_ec2.yml --host hot-node-0
+
+# Kibana will be available at: http://<hot-node-ip>:5601
+# Example: http://12.0.1.4:5601
 ```
 
 ## 📋 Command Reference
@@ -58,7 +71,7 @@ cd /path/to/ansible-projects/Ansible-elk-prometheus-grafana-alertmgr
 
 #### Method 1: Direct Command
 ```bash
-ansible-playbook deploy-elasticsearch-fixed.yml -i inventory/aws_ec2.yml -e ansible_python_interpreter=/usr/bin/python3.8
+ansible-playbook deploy-elasticsearch-fixed.yml -i inventory/aws_ec2.yml
 ```
 
 #### Method 2: Using the Script
