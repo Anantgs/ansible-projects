@@ -1,0 +1,31 @@
+{% set hot_node_ip = namespace(value='12.0.1.44') %}
+{% for host in groups['app_monitoring'] %}
+{% if hostvars[host]['node_name'] is defined and 'hot-node-0' in hostvars[host]['node_name'] %}
+{% set hot_node_ip.value = hostvars[host]['ec2_private_ip'] %}
+{% endif %}
+{% endfor %}
+input {
+  beats {
+    port => {{ logstash_port }}
+  }
+}
+
+output {
+  if [@metadata][pipeline] {
+    elasticsearch {
+      hosts => ["http://{{ hot_node_ip.value }}:{{ elasticsearch_http_port }}"]
+      index => "%{[@metadata][beat]}-%{[@metadata][version]}"
+      user => "{{ logstash_elasticsearch_user }}"
+      password => "{{ logstash_elasticsearch_password }}"
+      ssl_certificate_verification => false
+    }
+  } else {
+    elasticsearch {
+      hosts => ["http://{{ hot_node_ip.value }}:{{ elasticsearch_http_port }}"]
+      index => "%{[@metadata][beat]}-%{[@metadata][version]}"
+      user => "{{ logstash_elasticsearch_user }}"
+      password => "{{ logstash_elasticsearch_password }}"
+      ssl_certificate_verification => false
+    }
+  }
+}

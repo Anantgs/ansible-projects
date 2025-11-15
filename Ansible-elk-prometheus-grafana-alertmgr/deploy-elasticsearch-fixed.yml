@@ -1,4 +1,12 @@
 ---
+- name: Gather inventory facts
+  hosts: app_monitoring
+  gather_facts: no
+  tasks:
+    - name: Debug node information
+      debug:
+        msg: "Host: {{ inventory_hostname }}, Node Name: {{ node_name | default('not set') }}, IP: {{ ec2_private_ip | default('not set') }}"
+
 - name: Deploy Elasticsearch Hot/Cold Cluster
   hosts: app_monitoring
   become: yes
@@ -7,11 +15,16 @@
     elasticsearch_cluster_name: "monitoring-cluster"
     elasticsearch_version: "8.12.0"
     kibana_version: "8.12.0"
+    logstash_version: "8.12.0"
     elasticsearch_security_enabled: false
     elasticsearch_ssl_enabled: false
     elasticsearch_http_port: 9200
     elasticsearch_transport_port: 9300
     kibana_port: 5601
+    logstash_port: 5044
+    # Logstash Elasticsearch connection details (use hot-node-0 IP)
+    logstash_elasticsearch_user: "elastic"
+    logstash_elasticsearch_password: "F_uJU5qxYy+y7qCHBN_Y"
     
   tasks:
     - name: Initial connection test (using default Python)
@@ -295,6 +308,89 @@
       debug:
         msg: "Kibana service status: {{ kibana_status.stdout }} - Access at http://{{ inventory_hostname }}:5601"
       when: "'hot' in node_name"
+
+    # Logstash Installation (Logstash Nodes Only)
+    - name: Install Logstash on logstash nodes only
+      raw: |
+        yum install -y logstash-{{ logstash_version }}
+      when: "'logstash-node-0' in node_name"
+      register: logstash_install
+      
+    - name: Create Logstash configuration directory
+      file:
+        path: /etc/logstash/conf.d
+        state: directory
+        owner: logstash
+        group: logstash
+        mode: '0755'
+      when: "'logstash-node-0' in node_name"
+      
+    - name: Generate Logstash configuration
+      template:
+        src: logstash.conf.j2
+        dest: /etc/logstash/conf.d/logstash.conf
+        owner: logstash
+        group: logstash
+        mode: '0644'
+      when: "'logstash-node-0' in node_name"
+      notify: restart logstash
+      
+    - name: Configure Logstash JVM heap size
+      lineinfile:
+        path: /etc/logstash/jvm.options
+        regexp: '^-Xms'
+        line: '-Xms1g'
+      when: "'logstash-node-0' in node_name"
+      notify: restart logstash
+      
+    - name: Configure Logstash JVM max heap size
+      lineinfile:
+        path: /etc/logstash/jvm.options
+        regexp: '^-Xmx'
+        line: '-Xmx1g'
+      when: "'logstash-node-0' in node_name"
+      notify: restart logstash
+      
+    - name: Create Logstash log directory
+      file:
+        path: /var/log/logstash
+        state: directory
+        owner: logstash
+        group: logstash
+        mode: '0755'
+      when: "'logstash-node-0' in node_name"
+      
+    - name: Enable and start Logstash service
+      systemd:
+        name: logstash
+        enabled: yes
+        state: started
+        daemon_reload: yes
+      when: "'logstash-node-0' in node_name"
+      
+    - name: Wait 30 seconds for Logstash to start
+      pause:
+        seconds: 30
+      when: "'logstash-node-0' in node_name"
+      
+    - name: Check Logstash service status
+      shell: systemctl is-active logstash
+      register: logstash_status
+      when: "'logstash-node-0' in node_name"
+      
+    - name: Check if Logstash is listening on port 5044
+      shell: netstat -tlnp | grep :5044 || ss -tlnp | grep :5044
+      register: logstash_port_check
+      when: "'logstash-node-0' in node_name"
+      failed_when: false
+      
+    - name: Display Logstash status
+      debug:
+        msg: 
+          - "Logstash service status: {{ logstash_status.stdout }}"
+          - "Port 5044 status: {{ 'LISTENING' if logstash_port_check.rc == 0 else 'NOT LISTENING' }}"
+          - "Logstash ready to receive beats on port {{ logstash_port }}"
+      when: "'logstash-node-0' in node_name"
         
   handlers:
     - name: reload systemd
@@ -309,4 +405,9 @@
     - name: restart kibana
       systemd:
         name: kibana
+        state: restarted
+        
+    - name: restart logstash
+      systemd:
+        name: logstash
         state: restarted

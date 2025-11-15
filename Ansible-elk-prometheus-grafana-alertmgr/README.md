@@ -1,20 +1,30 @@
-# 🔍 Elasticsearch Hot/Cold Cluster Deployment# Elasticsearch Hot/Cold Cluster Ansible Module# Elasticsearch Hot/Cold Cluster Ansible Module# Elasticsearch Cold Storage Deployment with Ansible
+# 🔍 ELK Stack Deployment with Hot/Cold Architecture
 
+**Automated ELK (Elasticsearch, Logstash, Kibana) deployment using Ansible with hot/cold architecture support**
 
-
-**Automated Elasticsearch deployment using Ansible with hot/cold architecture support**
-
-
-
-![Elasticsearch](https://img.shields.io/badge/Elasticsearch-005571?style=for-the-badge&logo=elasticsearch)🚀 **Automated deployment of 2-node Elasticsearch hot/cold cluster using Terraform node names**
-
+![Elasticsearch](https://img.shields.io/badge/Elasticsearch-005571?style=for-the-badge&logo=elasticsearch)
+![Kibana](https://img.shields.io/badge/Kibana-005571?style=for-the-badge&logo=kibana)
+![Logstash](https://img.shields.io/badge/Logstash-005571?style=for-the-badge&logo=logstash)
 ![Ansible](https://img.shields.io/badge/ansible-%231A1918.svg?style=for-the-badge&logo=ansible&logoColor=white)
-
 ![AWS](https://img.shields.io/badge/AWS-%23FF9900.svg?style=for-the-badge&logo=amazon-aws&logoColor=white)
 
+🚀 **Automated deployment of complete ELK stack using Terraform node names**
 
+## 🎯 What This Module Does
 
-## 📚 Documentation## 📚 Documentation🚀 **Automated deployment of 2-node Elasticsearch hot/cold cluster using Terraform node names**This project provides a comprehensive Ansible automation solution for deploying Elasticsearch cold storage nodes on AWS EC2 instances. It uses dynamic inventory to automatically discover and configure instances based on tags.
+- **Complete ELK Stack**: Elasticsearch (hot/cold), Kibana, and Logstash deployment
+- **Terraform Integration**: Uses `node_name` variable for intelligent node role assignment
+- **Smart Node Roles**: Hot nodes (`hot-0`, `hot-1`) and Cold nodes (`cold-0`, `cold-1`) automatically configured
+- **Kibana on Hot Nodes**: Automatically installs Kibana 8.12.0 on hot nodes only for data visualization
+- **Logstash on Logstash Nodes**: Automatically installs Logstash 8.12.0 on nodes with `logstash-node-0` in name
+- **Dynamic Inventory**: Automatically discovers EC2 instances with `application=monitoring` tag
+- **Python Auto-Install**: Installs Python 3.8/3.9 for SSM connectivity
+- **Cold Storage Optimization**: Configured specifically for long-term data retention with compression
+- **Production Ready**: Security-enabled, monitoring-ready, and scalable configuration
+
+## 📚 Documentation
+
+This project provides a comprehensive Ansible automation solution for deploying a complete ELK stack on AWS EC2 instances. It uses dynamic inventory to automatically discover and configure instances based on tags.
 
 
 

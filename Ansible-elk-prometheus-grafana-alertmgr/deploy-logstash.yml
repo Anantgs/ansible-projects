@@ -1,0 +1,114 @@
+---
+- name: Deploy Logstash on Logstash Nodes
+  hosts: app_monitoring
+  become: yes
+  gather_facts: yes
+  vars:
+    logstash_version: "8.12.0"
+    elasticsearch_http_port: 9200
+    logstash_port: 5044
+    # Your Elasticsearch connection details
+    logstash_elasticsearch_host: "12.0.1.44"
+    logstash_elasticsearch_user: "elastic"
+    logstash_elasticsearch_password: "F_uJU5qxYy+y7qCHBN_Y"
+    
+  tasks:
+    - name: Check if this is a logstash node
+      debug:
+        msg: "Node name: {{ node_name }} - Will install Logstash: {{ 'YES' if 'logstash-node-0' in node_name else 'NO' }}"
+    
+    - name: Install Logstash on logstash nodes only
+      shell: |
+        yum install -y logstash-{{ logstash_version }}
+      when: "'logstash-node-0' in node_name"
+      register: logstash_install
+      
+    - name: Create Logstash configuration directory
+      file:
+        path: /etc/logstash/conf.d
+        state: directory
+        owner: logstash
+        group: logstash
+        mode: '0755'
+      when: "'logstash-node-0' in node_name"
+      
+    - name: Generate Logstash configuration
+      template:
+        src: logstash.conf.j2
+        dest: /etc/logstash/conf.d/logstash.conf
+        owner: logstash
+        group: logstash
+        mode: '0644'
+      when: "'logstash-node-0' in node_name"
+      
+    - name: Configure Logstash JVM heap size (min)
+      lineinfile:
+        path: /etc/logstash/jvm.options
+        regexp: '^-Xms'
+        line: '-Xms1g'
+      when: "'logstash-node-0' in node_name"
+      
+    - name: Configure Logstash JVM heap size (max)
+      lineinfile:
+        path: /etc/logstash/jvm.options
+        regexp: '^-Xmx'
+        line: '-Xmx1g'
+      when: "'logstash-node-0' in node_name"
+      
+    - name: Create Logstash log directory
+      file:
+        path: /var/log/logstash
+        state: directory
+        owner: logstash
+        group: logstash
+        mode: '0755'
+      when: "'logstash-node-0' in node_name"
+      
+    - name: Enable and start Logstash service
+      systemd:
+        name: logstash
+        enabled: yes
+        state: started
+        daemon_reload: yes
+      when: "'logstash-node-0' in node_name"
+      
+    - name: Wait 45 seconds for Logstash to start
+      pause:
+        seconds: 45
+      when: "'logstash-node-0' in node_name"
+      
+    - name: Check Logstash service status
+      shell: systemctl is-active logstash
+      register: logstash_status
+      when: "'logstash-node-0' in node_name"
+      
+    - name: Check if Logstash is listening on port 5044
+      shell: netstat -tlnp | grep :5044 || ss -tlnp | grep :5044
+      register: logstash_port_check
+      when: "'logstash-node-0' in node_name"
+      failed_when: false
+      
+    - name: Check Logstash logs for startup
+      shell: tail -20 /var/log/logstash/logstash-plain.log
+      register: logstash_logs
+      when: "'logstash-node-0' in node_name"
+      failed_when: false
+      
+    - name: Display Logstash deployment status
+      debug:
+        msg: 
+          - "================================="
+          - "LOGSTASH DEPLOYMENT STATUS"
+          - "================================="
+          - "Service Status: {{ logstash_status.stdout }}"
+          - "Port 5044 Status: {{ 'LISTENING' if logstash_port_check.rc == 0 else 'NOT LISTENING - Check logs' }}"
+          - "Elasticsearch Target: http://{{ logstash_elasticsearch_host }}:{{ elasticsearch_http_port }}"
+          - "Beats Input Port: {{ logstash_port }}"
+          - "Ready to receive Filebeat/Metricbeat data"
+          - "================================="
+      when: "'logstash-node-0' in node_name"
+      
+    - name: Show recent Logstash logs if there are issues
+      debug:
+        var: logstash_logs.stdout_lines
+      when: "'logstash-node-0' in node_name and (logstash_status.stdout != 'active' or logstash_port_check.rc != 0)"
